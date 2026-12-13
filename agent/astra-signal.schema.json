@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/roan-maverick/tradingview-indicator-for-GPT-6.3-ASTRA/agent/astra-signal.schema.json",
   "title": "astra-signal/v1",
-  "description": "One trading signal returned by GPT-6.3 Astra for one astra-codec/v1 packet. Strict-mode compatible: every property is required, nullable values use a null type.",
+  "description": "One trading signal returned by GPT-6.3 Astra for one gpt-6.3-astra/v1 packet. Strict-mode compatible: every property is required, nullable values use a null type.",
   "type": "object",
   "additionalProperties": false,
   "required": [

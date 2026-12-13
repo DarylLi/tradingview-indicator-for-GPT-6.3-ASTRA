@@ -1,4 +1,4 @@
-# Packet schema: `astra-codec/v1`
+# Packet schema: `gpt-6.3-astra/v1`
 
 One packet per closed candle (or only on setups and trade updates, depending on the **Send JSON packet** input). Missing values are `null`. Prices are rounded to the symbol's tick size. The body is plain JSON on one line; the receiver pretty-prints it to disk.
 
@@ -10,8 +10,7 @@ Packets are kept compact on purpose: about 3,000 characters at the default 5 rec
 
 | Field | Type | Description |
 |---|---|---|
-| `schema` | string | Always `"astra-codec/v1"` |
-| `built_for` | string | Always `"gpt-6.3-astra"` |
+| `schema` | string | Always `"gpt-6.3-astra/v1"` |
 | `reply_schema` | string | Always `"astra-signal/v1"`: the format the agent should answer in |
 | `event` | enum | `BAR_CLOSE`, `LONG_SETUP`, `SHORT_SETUP`, `TRADE_UPDATE` |
 | `tag` | string | The optional **Packet tag** input, for routing charts or accounts |

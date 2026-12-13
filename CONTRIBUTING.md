@@ -1,12 +1,12 @@
 # Contributing
 
-Thanks for helping make the GPT-6.3 Astra Candle Codec better. Bug reports, new packet fields, sharper checks, cleaner visuals and agent workflows are all welcome.
+Thanks for helping make the GPT-6.3 Astra Indicator better. Bug reports, new packet fields, sharper checks and agent workflows are all welcome. Keep the chart clean: new detail belongs in the packet, not on the candles.
 
 ## Ground rules
 
 1. **No repainting.** Signals, trade tracking, the record and packets run on closed candles (`barstate.isconfirmed`). Higher-timeframe values use `expr[1]` with `lookahead = barmerge.lookahead_on`.
 2. **Every number is in the packet.** If the dashboard shows something a model would need, the packet carries it too.
-3. **Schema changes are explicit.** A new or renamed field updates `docs/PACKET_SCHEMA.md`, `examples/sample_packet.json` and, for breaking changes, the schema version (`astra-codec/v2`).
+3. **Schema changes are explicit.** A new or renamed field updates `docs/PACKET_SCHEMA.md`, `examples/sample_packet.json` and, for breaking changes, the schema version (`gpt-6.3-astra/v2`).
 4. **Keep packets compact.** The sample packet must stay under 4,096 characters on one line.
 5. **No order execution.** This project produces data and analysis. Pull requests that place, modify or cancel orders will not be merged.
 

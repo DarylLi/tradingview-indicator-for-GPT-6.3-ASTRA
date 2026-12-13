@@ -1,6 +1,6 @@
-# GPT-6.3 Astra Candle Codec: Specification
+# GPT-6.3 Astra Indicator: Specification
 
-Version 1.0 · Pine Script v6 · Packet schema `astra-codec/v1` · Reply schema `astra-signal/v1`
+Version 1.0 · Pine Script v6 · Packet schema `gpt-6.3-astra/v1` · Reply schema `astra-signal/v1`
 
 This document describes exactly what the indicator calculates, so a person or a model can verify every number it produces.
 
@@ -15,7 +15,7 @@ This document describes exactly what the indicator calculates, so a person or a 
 | Model-first output | Every value is emitted as JSON with fixed field names and enum values. Nothing has to be read from colors or shapes. |
 | Pre-computed reasoning | The packet carries a plain-English `brief`, a direction `tape`, and seven yes/no `checks`, so the model spends its reasoning on judgment, not arithmetic. |
 | Transparent scoring | Each score is the sum of six published factors. Every factor is in every packet. |
-| Human-readable too | The same values are shown in the dashboard and in TradingView's Data Window. |
+| Human-readable too | The same values are shown in the Astra Readout panel and in TradingView's Data Window. |
 
 ---
 
@@ -69,7 +69,7 @@ Evaluated in this order; the first match wins.
 | Structure | 15 | structure BULLISH: 8 (MIXED: 4) · close above the last swing high: 7 (else above the last swing low: 3) |
 | Higher timeframe | 15 | HTF close above its EMA: 15 · flat or not available: 7 |
 
-The short score mirrors every rule. A factor is **aligned** at 60% of its maximum (12 of 20, 9 of 15). The **weakest factor** shown on the dashboard is the leading side's factor with the lowest share of its maximum.
+The short score mirrors every rule. A factor is **aligned** at 60% of its maximum (12 of 20, 9 of 15).
 
 ---
 
@@ -163,20 +163,21 @@ With the defaults: stop before T1 = −1R, breakeven after T1 = +0.75R, target 2
 | Alert | Fires |
 |---|---|
 | `Any alert() function call` | The JSON packet, once per closed candle (or only on `LONG_SETUP`, `SHORT_SETUP`, `TRADE_UPDATE` events) |
-| `ASTRA: LONG setup` / `ASTRA: SHORT setup` | Plain-text notification on a new setup |
-| `ASTRA: trade closed` | Plain-text notification when the tracked trade closes |
+| `Astra: LONG setup` / `Astra: SHORT setup` | Plain-text notification on a new setup |
+| `Astra: trade closed` | Plain-text notification when the tracked trade closes |
 
 ---
 
-## 11. Visual layer (never part of a signal)
+## 11. On the chart
+
+The chart stays close to a plain trading chart: the detail goes into the packet, not onto the candles.
 
 | Element | Meaning |
 |---|---|
-| Astra field | Fast EMA core with a ± ATR band, cyan above and violet below, glowing in the leading side's color |
-| Orbit | Slow EMA with a glow |
-| Codec tape | One square at the top of the chart per closed candle that became a packet; color = leading side, brightness = edge |
-| Swing dots, BOS, CHoCH | Confirmed pivots and the first close through them |
-| Setup glow and label | `✦ ASTRA LONG 89`, checks and aligned factors; hover for the factor breakdown |
-| Risk map | Risk box, reward box, dotted T1 line, ENTRY / STOP / T1 / T2 tags, `🛡 T1 · STOP TO BREAKEVEN`, result label in R |
-| Packet beacon | Next to price: leading side, score, checks, packet size, schema |
-| Dashboard | ① Candle → data · ② Context · ③ Astra score · Signal · ④ Risk map · On-chart record |
+| EMA ribbon | EMA 20 and 50 with a green or red fill, and the EMA 200 with a soft glow |
+| Key levels | Previous day high and low (dotted, tagged PDH and PDL) and VWAP |
+| Structure | Confirmed swing highs and lows as dots; small `BOS` triangles on a break and `CHoCH` (cyan) on a change of character |
+| Setup labels | `▲ LONG 81` / `▼ SHORT 77`. Hover a label for the six factors, the checks and the regime |
+| Position boxes | Red risk box (entry to stop), green reward box (entry to T2), dashed T1 line, and ENTRY / STOP / T1 / T2 tags on the open trade |
+| Astra Readout panel | LONG, SHORT or WAIT, status, regime, scores, confluence, checks, the open trade, context, candle and structure |
+| Optional | Candles colored by score, background shaded by regime, packet preview |

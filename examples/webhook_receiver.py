@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Webhook receiver for GPT-6.3 Astra Candle Codec packets.
+Webhook receiver for GPT-6.3 Astra Indicator packets.
 
 TradingView sends one JSON packet per closed candle to this server. The server
 checks it and saves it to disk, where GPT-6.3 Astra (Codex, examples/astra_agent.py,
@@ -31,7 +31,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-SCHEMA = "astra-codec/v1"
+SCHEMA = "gpt-6.3-astra/v1"
 MAX_BODY = 64 * 1024
 
 
@@ -69,7 +69,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802 (http.server naming)
         if urlparse(self.path).path == "/health":
-            self._reply(200, "GPT-6.3 Astra Candle Codec receiver is running")
+            self._reply(200, "GPT-6.3 Astra Indicator receiver is running")
         else:
             self._reply(404, "not found")
 
@@ -108,7 +108,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Receive GPT-6.3 Astra Candle Codec packets from TradingView.")
+    parser = argparse.ArgumentParser(description="Receive GPT-6.3 Astra Indicator packets from TradingView.")
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--token", default="", help="shared secret expected as ?token=... in the webhook URL")

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Send Candle Codec packets to GPT-6.3 Astra and save its signals.
+Send GPT-6.3 Astra Indicator packets to GPT-6.3 Astra and save its signals.
 
-Reads an astra-codec/v1 packet (from webhook_receiver.py), sends it to GPT-6.3 Astra
+Reads an gpt-6.3-astra/v1 packet (from webhook_receiver.py), sends it to GPT-6.3 Astra
 through the OpenAI Responses API with the system prompt in agent/ASTRA_PROMPT.md and the
 strict output schema in agent/astra-signal.schema.json, and saves the reply:
 
@@ -42,7 +42,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PROMPT_FILE = ROOT / "agent" / "ASTRA_PROMPT.md"
 SCHEMA_FILE = ROOT / "agent" / "astra-signal.schema.json"
-PACKET_SCHEMA = "astra-codec/v1"
+PACKET_SCHEMA = "gpt-6.3-astra/v1"
 DEFAULT_MODEL = "gpt-6.3-astra"
 API_URL = "https://api.openai.com/v1/responses"
 
@@ -170,7 +170,7 @@ def watch(args: argparse.Namespace, api_key: str) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Ask GPT-6.3 Astra for a signal on Candle Codec packets.")
+    parser = argparse.ArgumentParser(description="Ask GPT-6.3 Astra for a signal on GPT-6.3 Astra Indicator packets.")
     parser.add_argument("--packet", default="packets/latest.json", help="packet file to analyse")
     parser.add_argument("--watch", action="store_true", help="follow --history and analyse every new packet")
     parser.add_argument("--history", default="packets/history.jsonl")

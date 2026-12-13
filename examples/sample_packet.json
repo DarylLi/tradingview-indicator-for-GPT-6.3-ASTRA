@@ -1,6 +1,5 @@
 {
-  "schema": "astra-codec/v1",
-  "built_for": "gpt-6.3-astra",
+  "schema": "gpt-6.3-astra/v1",
   "reply_schema": "astra-signal/v1",
   "event": "LONG_SETUP",
   "tag": "",

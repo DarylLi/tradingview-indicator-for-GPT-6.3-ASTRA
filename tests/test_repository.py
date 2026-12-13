@@ -89,7 +89,8 @@ class TestPineScript(unittest.TestCase):
     src = PINE.read_text(encoding="utf-8")
 
     def test_version_and_single_declaration(self):
-        self.assertTrue(self.src.startswith("//@version=6"))
+        self.assertEqual(len(re.findall(r"^//@version=6$", self.src, re.M)), 1)
+        self.assertLess(self.src.index("//@version=6"), self.src.index("indicator("))
         self.assertEqual(len(re.findall(r"^indicator\(", self.src, re.M)), 1)
 
     def test_indentation_is_spaces_in_steps_of_four(self):
@@ -106,7 +107,7 @@ class TestPineScript(unittest.TestCase):
             self.assertEqual(code.count(a), code.count(b), f"unbalanced {a}{b}")
 
     def test_schema_name(self):
-        self.assertIn('const string SCHEMA    = "astra-codec/v1"', self.src)
+        self.assertIn('const string SCHEMA    = "gpt-6.3-astra/v1"', self.src)
 
     def test_every_sample_key_is_emitted_by_the_indicator(self):
         packet = json.loads(PACKET.read_text())
@@ -124,8 +125,7 @@ class TestSamplePacket(unittest.TestCase):
     packet = json.loads(PACKET.read_text())
 
     def test_header(self):
-        self.assertEqual(self.packet["schema"], "astra-codec/v1")
-        self.assertEqual(self.packet["built_for"], "gpt-6.3-astra")
+        self.assertEqual(self.packet["schema"], "gpt-6.3-astra/v1")
         self.assertEqual(self.packet["reply_schema"], "astra-signal/v1")
 
     def test_fits_in_one_alert(self):
@@ -193,7 +193,7 @@ class TestAstraAgent(unittest.TestCase):
     def test_prompt_block_loads(self):
         text = agent.load_instructions()
         self.assertIn("<role>", text)
-        self.assertIn("astra-codec/v1", text)
+        self.assertIn("gpt-6.3-astra/v1", text)
         self.assertIn("<hard_rules>", text)
 
     def test_request_body(self):
@@ -205,7 +205,7 @@ class TestAstraAgent(unittest.TestCase):
         self.assertEqual(fmt["type"], "json_schema")
         self.assertTrue(fmt["strict"])
         self.assertNotIn("$schema", fmt["schema"])
-        self.assertIn('"schema":"astra-codec/v1"', body["input"])
+        self.assertIn('"schema":"gpt-6.3-astra/v1"', body["input"])
         self.assertNotIn("reasoning", agent.build_request(packet, "gpt-6.3-astra"))
 
     def test_extract_text(self):
