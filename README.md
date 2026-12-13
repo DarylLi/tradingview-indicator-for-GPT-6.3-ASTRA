@@ -256,3 +256,4 @@ This project is for education and research. It is not financial advice. The indi
 ## License
 
 MIT. Use it, fork it, build on it.
+<!-- Chart data for review. Nothing here places an order. -->

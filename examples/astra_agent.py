@@ -197,3 +197,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+# Reads one packet and prints a signal. Does not connect to a broker.

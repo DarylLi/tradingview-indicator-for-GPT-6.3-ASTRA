@@ -252,3 +252,4 @@ class TestReceiver(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+# Checks the indicator, the samples, and the docs still agree.

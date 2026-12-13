@@ -29,3 +29,4 @@ Before opening a pull request:
 - Pine Script v6, 4-space indentation, inputs grouped like the existing `G_*` groups.
 - Plain, short labels on the chart. Enum values in packets are `UPPER_SNAKE_CASE`.
 - Python examples use the standard library only.
+<!-- Keep signal and packet logic on closed candles. -->

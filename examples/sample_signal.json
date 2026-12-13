@@ -25,3 +25,4 @@
   "why_this_could_fail": "Low volume breakouts often get retested. A close back under 104420.0 would turn this into a failed breakout.",
   "next_check": "Re-evaluate on the next packet; move the stop to entry if target 1 is hit"
 }
+

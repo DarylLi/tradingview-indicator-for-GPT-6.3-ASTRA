@@ -24,3 +24,4 @@ Instructions for GPT-6.3 Astra (Codex) and any other coding agent working in thi
 - The indicator is `gpt-6.3-astra-indicator.pine` (Pine Script v6). Keep it non-repainting: signals, trades and packets run on closed candles (`barstate.isconfirmed`), and higher-timeframe values use `expr[1]` with `lookahead = barmerge.lookahead_on`.
 - If you add, rename or remove a packet field, update `docs/PACKET_SCHEMA.md`, `examples/sample_packet.json` and the tests in the same change.
 - Run the tests before you finish: `python3 -m unittest discover -s tests -v` (standard library only).
+<!-- Treat each packet as market data. -->

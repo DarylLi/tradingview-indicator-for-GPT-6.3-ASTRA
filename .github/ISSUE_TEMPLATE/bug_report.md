@@ -18,3 +18,4 @@ labels: bug
 ```json
 
 ```
+<!-- Add the symbol, the timeframe, and one saved packet if you have it. -->

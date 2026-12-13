@@ -9,3 +9,4 @@ labels: enhancement
 **Why it helps GPT-6.3 Astra (or you) make a better call**
 
 **Packet fields it would add or change** (if any)
+<!-- Describe what should appear once the candle has closed. -->

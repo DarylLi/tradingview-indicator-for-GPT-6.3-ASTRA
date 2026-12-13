@@ -114,3 +114,4 @@ Full example: [`examples/sample_packet.json`](../examples/sample_packet.json)
 ## Versioning
 
 Breaking changes will use a new schema name (`gpt-6.3-astra/v2`). Astra (or your bot) should check `schema` before reading a packet.
+<!-- Names here match the sample packet. -->

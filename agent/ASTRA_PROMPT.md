@@ -61,3 +61,4 @@ Output: [`examples/sample_signal.json`](../examples/sample_signal.json)
 Format: [`agent/astra-signal.schema.json`](astra-signal.schema.json)
 
 Both example files are illustrative, not live market data or a real trade.
+<!-- The reply is a suggestion. The trader still decides. -->

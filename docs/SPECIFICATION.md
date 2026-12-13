@@ -196,3 +196,4 @@ Swing highs and lows are confirmed pivots with 5 bars on each side (`ta.pivothig
 - Symbols without volume data (some indices, some forex feeds) get `null` volume fields and zero volume points.
 - VWAP and previous-day levels are most meaningful on intraday charts.
 - Webhook alerts require a paid TradingView plan with two-factor authentication enabled.
+<!-- Higher-timeframe values come from the prior closed bar. -->

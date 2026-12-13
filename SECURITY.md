@@ -20,3 +20,4 @@ Please do not open a public issue for security problems. Use GitHub's **Report a
 ## Supported versions
 
 Only the latest commit on the default branch is supported.
+<!-- Report issues in private. Leave API keys and webhook tokens out of the tree. -->
