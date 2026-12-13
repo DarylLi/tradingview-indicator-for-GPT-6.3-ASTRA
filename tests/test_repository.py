@@ -55,7 +55,7 @@ def keys_of(obj, out=None):
 
 
 def validate(value, schema, path="$"):
-    """Tiny JSON-schema checker for the keywords astra-signal/v1 uses."""
+    """Tiny JSON-schema checker for the keywords the signal schema uses."""
     types = schema.get("type")
     if types is not None:
         types = [types] if isinstance(types, str) else types
@@ -107,7 +107,7 @@ class TestPineScript(unittest.TestCase):
             self.assertEqual(code.count(a), code.count(b), f"unbalanced {a}{b}")
 
     def test_schema_name(self):
-        self.assertIn('const string SCHEMA    = "gpt-6.3-astra/v1"', self.src)
+        self.assertIn('\'{"schema":"gpt-6.3-astra/v1"\'', self.src)
 
     def test_every_sample_key_is_emitted_by_the_indicator(self):
         packet = json.loads(PACKET.read_text())
@@ -118,7 +118,7 @@ class TestPineScript(unittest.TestCase):
         self.assertIn("lookahead = barmerge.lookahead_on", self.src)
         self.assertIn("high[1], lookahead", self.src)
         self.assertIn("bool longSig   = longCond and not shortCond and barstate.isconfirmed", self.src)
-        self.assertIn("bool   sendNow    = barstate.isconfirmed", self.src)
+        self.assertIn("alert(packet, alert.freq_once_per_bar_close)", self.src)
 
 
 class TestSamplePacket(unittest.TestCase):
@@ -126,7 +126,7 @@ class TestSamplePacket(unittest.TestCase):
 
     def test_header(self):
         self.assertEqual(self.packet["schema"], "gpt-6.3-astra/v1")
-        self.assertEqual(self.packet["reply_schema"], "astra-signal/v1")
+        self.assertTrue(self.packet["state_code"].startswith("ASTRA|"))
 
     def test_fits_in_one_alert(self):
         compact = json.dumps(self.packet, separators=(",", ":"), ensure_ascii=False)
@@ -136,34 +136,21 @@ class TestSamplePacket(unittest.TestCase):
         s = self.packet["scores"]
         self.assertEqual(sum(s["long_factors"].values()), s["long"])
         self.assertEqual(sum(s["short_factors"].values()), s["short"])
-        self.assertEqual(abs(s["long"] - s["short"]), s["edge"])
-        caps = {"trend": 20, "momentum": 20, "strength": 15, "volume": 15, "structure": 15, "htf": 15}
-        self.assertEqual(sum(caps.values()), 100)
         for side in ("long_factors", "short_factors"):
-            for k, v in s[side].items():
-                self.assertLessEqual(v, caps[k])
+            self.assertEqual(sorted(s[side]), ["htf", "momentum", "strength", "trend", "volume"])
+            for v in s[side].values():
+                self.assertTrue(0 <= v <= 20)
 
-    def test_checks_count(self):
-        c = self.packet["checks"]
-        flags = [v for k, v in c.items() if isinstance(v, bool)]
-        self.assertEqual(len(flags), c["of"])
-        self.assertEqual(sum(flags), c["passed"])
-
-    def test_sequence_matches_recent_candles(self):
+    def test_recent_candles(self):
         rc = self.packet["recent_candles"]
-        seq = self.packet["sequence"]
-        self.assertEqual(len(seq["tape"]), len(rc))
         self.assertEqual([c["bars_ago"] for c in rc], list(range(len(rc) - 1, -1, -1)))
-        letters = "".join({"bull": "U", "bear": "D", "flat": "F"}[c["dir"]] for c in rc)
-        self.assertEqual(letters, seq["tape"])
-        self.assertEqual(seq["bull"], letters.count("U"))
-        self.assertEqual(seq["bear"], letters.count("D"))
         self.assertEqual(rc[-1]["c"], self.packet["candle"]["close"])
+        self.assertEqual(rc[-1]["pattern"], self.packet["candle"]["pattern"])
 
     def test_risk_map(self):
         t = self.packet["trade"]
         risk = t["entry"] - t["stop"]
-        self.assertAlmostEqual(risk, t["risk_per_unit"], places=1)
+        self.assertAlmostEqual(risk, 1.5 * self.packet["volatility"]["atr"], places=1)
         self.assertAlmostEqual(t["target_1"], t["entry"] + 1.5 * risk, places=1)
         self.assertAlmostEqual(t["target_2"], t["entry"] + 3.0 * risk, places=1)
 
@@ -251,7 +238,7 @@ class TestReceiver(unittest.TestCase):
         self.assertEqual(self.post(PACKET.read_bytes()), 200)
         out = Path(self.tmp.name)
         latest = json.loads((out / "latest.json").read_text())
-        self.assertEqual(latest["state_code"], "ASTRA|BTCUSDT.P|60|TREND_UP|L89|S0|LONG:ACTIVE")
+        self.assertEqual(latest["state_code"], "ASTRA|BTCUSDT.P|60|TREND_UP|L86|S0|LONG:ACTIVE")
         self.assertTrue((out / "latest" / "BINANCE_BTCUSDT.P_60.json").exists())
         self.assertGreaterEqual(len((out / "history.jsonl").read_text().splitlines()), 1)
 

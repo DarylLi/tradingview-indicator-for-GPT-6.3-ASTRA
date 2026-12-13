@@ -99,8 +99,6 @@ class Handler(BaseHTTPRequestHandler):
 
         if not self.quiet:
             print(f"[{packet['_received_at']}] {packet.get('event', '?'):<13} {packet.get('state_code', '')}")
-            if packet.get("brief"):
-                print(f"    {packet['brief']}")
         self._reply(200, "saved")
 
     def log_message(self, *args) -> None:  # keep the console clean

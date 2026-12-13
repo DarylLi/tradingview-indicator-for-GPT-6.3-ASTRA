@@ -15,17 +15,15 @@ Open source · MIT license · Pine Script v6 · No repainting
 One JSON packet per closed candle (schema `gpt-6.3-astra/v1`) with everything a trader looks at:
 
 - **Candle breakdown:** body, wicks, range versus ATR, where it closed in its range, gap, pattern (engulfing, hammer, doji, inside bar and more)
-- **The last 5 candles** in the same format, plus a direction tape like `"UUUDU"`, so Astra reads the sequence, not one bar
-- **Brief:** one plain-English sentence about the candle, written by the indicator
-- **Regime:** `TREND_UP`, `TREND_DOWN`, `RANGE`, `COMPRESSION` or `HIGH_VOLATILITY`
-- **Trend:** EMA 20/50/200 stack, 200 EMA slope, distance from the fast EMA, higher-timeframe bias
+- **The last 5 candles** in the same format, so Astra reads the sequence, not one bar
+- **Regime:** `TREND_UP`, `TREND_DOWN`, `RANGE` or `HIGH_VOLATILITY`
+- **Trend:** EMA 20/50/200 stack, 200 EMA slope, higher-timeframe bias
 - **Momentum and strength:** RSI, MACD histogram, ADX, DI+ and DI-
 - **Volume and volatility:** relative volume, ATR, ATR percentile
-- **Structure:** swing highs and lows, breaks of structure and change of character
-- **Levels:** previous day high and low, VWAP, nearest support and resistance with the room to each in ATR
-- **Long and short scores (0 to 100)** with the six factors behind each score
-- **Seven yes/no checks** for the leading side, so Astra never has to guess
-- **Risk map:** entry, ATR stop, 1.5R and 3R targets, live trade status and the chart's own record in R
+- **Structure:** swing highs and lows, breakouts and breakdowns
+- **Levels:** previous day high and low, VWAP
+- **Long and short scores (0 to 100)** with the five factors behind each score
+- **Risk map:** entry, ATR stop, 1.5R and 3R targets, and live trade status
 
 Full field list: [docs/PACKET_SCHEMA.md](docs/PACKET_SCHEMA.md) · Example: [examples/sample_packet.json](examples/sample_packet.json)
 
@@ -59,7 +57,7 @@ Full field list: [docs/PACKET_SCHEMA.md](docs/PACKET_SCHEMA.md) · Example: [exa
 3. Press **Ctrl + A** (Cmd + A on Mac) and delete the default code first, then paste.
 4. Click **Save**, then **Add to chart**.
 
-You'll see the EMA ribbon, key levels, swing points with BOS and CHoCH markers, ▲ LONG / ▼ SHORT score labels, position boxes for every setup, and the **Astra Readout** panel on the right.
+You'll see the EMA ribbon, key levels, swing points and structure breaks, ▲ LONG / ▼ SHORT score labels, position boxes for every setup, and the **Astra Readout** panel on the right.
 
 ### Step 2. Create one alert (1 minute)
 
@@ -154,9 +152,9 @@ Example output from the prompt ([examples/sample_signal.json](examples/sample_si
   "stop": 103684.1,
   "target_1": 105980.6,
   "target_2": 107358.5,
-  "candle_read": "A bullish engulfing candle with an 81% body closed at 90% of its range, 1.38x ATR, and finished above the 104420.0 swing high.",
+  "candle_read": "Three steady higher closes, a bearish engulfing shakeout that held above the 103355.2 swing low, then a bullish engulfing candle that closed at 90% of its range and above the 104420.0 swing high.",
   "invalidation": "A 1h close back below 104420.0 (the broken swing high) or a touch of the 103684.1 stop",
-  "why_this_could_fail": "Low volume breakouts often get retested."
+  "why_this_could_fail": "Low volume breakouts often get retested. A close back under 104420.0 would turn this into a failed breakout."
 }
 ```
 
@@ -168,31 +166,30 @@ The example files are illustrative, not live market data or a real trade.
 
 | Element | What it shows |
 |---|---|
-| **Astra Readout panel** | A clean signal card: LONG, SHORT or WAIT, regime, scores, confluence, checks, the open trade with its live R multiple, and market context |
+| **Astra Readout panel** | A clean signal card: LONG, SHORT or WAIT, regime, scores, confluence, the open trade with its live R multiple, and market context |
 | **Position boxes** | A red risk box (entry to stop) and a green reward box (entry to target 2) with a dashed target 1 line, like TradingView's long/short tool |
 | **Price tags** | ENTRY, STOP, T1 and T2 tags on the right of the open trade |
-| **Setup labels** | ▲ LONG 81 / ▼ SHORT 77. Hover a label to see the factors and checks behind the score |
+| **Setup labels** | ▲ LONG 81 / ▼ SHORT 77. Hover a label to see the factor breakdown behind the score |
 | **EMA ribbon** | EMA 20 and 50 with a green or red fill, and a glowing EMA 200 |
-| **Structure** | Confirmed swing highs and lows as dots, BOS markers on breaks and CHoCH when structure flips |
+| **Structure** | Confirmed swing highs and lows as dots, and BOS markers when price breaks them |
 | **Key levels** | Previous day high and low (PDH, PDL) and VWAP |
 | **Optional** | Candles colored by score, background shaded by regime |
 
-Switch **Panel mode** to Compact to keep only the signal, regime, scores, confluence and checks. Every value is also in TradingView's **Data Window**.
+Switch **Panel mode** to Compact to keep only the signal, regime, scores and confluence. Every value is also in TradingView's **Data Window**.
 
 ---
 
 ## How the scores work
 
-Each score is out of 100, from six factors:
+Each score is out of 100: five factors, 20 points each.
 
-| Factor | Points | Long side gets points when |
-|---|---|---|
-| Trend | 20 | EMA 20 > 50 > 200 and close above EMA 20 |
-| Momentum | 20 | RSI above 50 (not overbought), MACD histogram positive and rising |
-| Strength | 15 | DI+ above DI- and ADX at or above 20 |
-| Volume | 15 | Bullish candle on above-average volume |
-| Structure | 15 | Higher highs and higher lows, close above the last swing high |
-| Higher timeframe | 15 | 4h close above its 50 EMA |
+| Factor | Long side gets points when |
+|---|---|
+| Trend | EMA 20 > 50 > 200 and close above EMA 20 |
+| Momentum | RSI above 50 (not overbought), MACD histogram positive and rising |
+| Strength | DI+ above DI- and ADX at or above 20 |
+| Volume | Bullish candle on above-average volume |
+| Higher timeframe | 4h close above its 50 EMA |
 
 The short score mirrors it. A **setup** fires when a score crosses 70 on a closed candle and the regime does not point the other way. While a trade is open, repeat signals in the same direction are ignored, so one move gives one signal. Full rules: [docs/SPECIFICATION.md](docs/SPECIFICATION.md).
 
@@ -207,9 +204,8 @@ The short score mirrors it. A **setup** fires when a score crosses 70 on a close
 | Block setups in HIGH_VOLATILITY | On | Skips setups during volatility spikes |
 | Stop distance | 1.5 x ATR | Wider or tighter stops |
 | Target 1 / Target 2 | 1.5R / 3R | Reward multiples |
-| Move stop to breakeven at T1 | On | Risk-free after target 1 |
 | Send JSON packet | Every bar close | Or only setups and trade updates, or off |
-| Recent candles in packet | 5 | 1 to 8 |
+| Recent candles in packet | 5 | 1 to 10 |
 | Show packet preview on chart | Off | Prints the live packet next to price, useful for checking your setup |
 | Panel mode, position, text size | Full, top right, small | Where and how big the panel is |
 

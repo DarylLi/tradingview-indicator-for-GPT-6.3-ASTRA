@@ -3,24 +3,21 @@
 // https://github.com/roan-maverick/tradingview-indicator-for-GPT-6.3-ASTRA
 //
 // What it does
-//   People see candles. GPT-6.3 Astra reads text. This indicator turns every closed candle
-//   into one JSON packet (schema "gpt-6.3-astra/v1") and sends it to Astra through a
-//   TradingView alert webhook. The packet holds the candle anatomy and pattern, the recent
-//   candles, a plain-English brief, regime, trend, momentum, strength, volume, volatility,
-//   market structure, key levels, long and short scores with six factors, seven yes/no
-//   checks, and an ATR risk map with the chart's own record.
+//   Breaks down every closed candle into clean, structured data (candle anatomy, pattern,
+//   trend, momentum, strength, volume, volatility, market structure, key levels, regime,
+//   long and short confluence scores, and an ATR risk map) and sends it to GPT-6.3 Astra
+//   as one JSON packet per bar through a TradingView alert webhook.
 //
 // Design rules
 //   1. No repainting: setups, trade tracking and packets use closed bars only.
 //   2. Higher-timeframe and daily data are requested with the [1] + lookahead_on pattern,
 //      so they never peek into the future.
 //   3. Every value Astra needs is in the packet. No screenshots, no guessing.
-//   4. The chart stays clean: the data goes to Astra, not onto the candles.
 //
-// Not financial advice. Not affiliated with OpenAI or TradingView. You make the decisions.
+// Not financial advice. The indicator highlights potential setups. You make the decisions.
 
 //@version=6
-indicator("GPT-6.3 Astra Indicator", shorttitle = "Astra", overlay = true, max_labels_count = 500, max_boxes_count = 500, max_lines_count = 500, max_bars_back = 200)
+indicator("GPT-6.3 Astra Indicator", shorttitle = "Astra", overlay = true, max_labels_count = 500, max_boxes_count = 500, max_lines_count = 500)
 
 // ═════════════════════════════════════════════════════════════════════════════
 // INPUTS
@@ -33,16 +30,10 @@ string G_RSK  = "Risk map"
 string G_AGT  = "GPT-6.3 Astra packet"
 string G_VIS  = "Display"
 
-const string PK_EVERY  = "Every bar close"
-const string PK_EVENTS = "Setups and trade updates"
-const string PK_OFF    = "Off"
-const string SCHEMA    = "gpt-6.3-astra/v1"
-
 int    scoreThreshold = input.int(70, "Setup score threshold", minval = 50, maxval = 100, group = G_SIG, tooltip = "A LONG or SHORT setup fires when its score crosses this value on a closed bar.", display = display.none)
 bool   blockHighVol   = input.bool(true, "Block setups in HIGH_VOLATILITY regime", group = G_SIG, display = display.none)
 string htfTf          = input.timeframe("240", "Higher timeframe", group = G_SIG, tooltip = "Must be higher than the chart timeframe. Otherwise the HTF factor is neutral.", display = display.none)
 int    htfEmaLen      = input.int(50, "Higher timeframe EMA length", minval = 2, group = G_SIG, display = display.none)
-float  extAtr         = input.float(2.0, "Overextended beyond (x ATR from the fast EMA)", minval = 0.5, maxval = 10, step = 0.1, group = G_SIG, display = display.none)
 
 int    emaFastLen     = input.int(20, "Fast EMA", minval = 2, group = G_TRD, display = display.none)
 int    emaMidLen      = input.int(50, "Mid EMA", minval = 2, group = G_TRD, display = display.none)
@@ -58,19 +49,15 @@ int    volLen         = input.int(20, "Volume average length", minval = 2, group
 int    atrLen         = input.int(14, "ATR length", minval = 2, group = G_VOL, display = display.none)
 int    atrPctLen      = input.int(100, "ATR percentile lookback", minval = 10, group = G_VOL, display = display.none)
 float  highVolPct     = input.float(90, "HIGH_VOLATILITY when ATR percentile is at or above", minval = 50, maxval = 100, group = G_VOL, display = display.none)
-float  lowVolPct      = input.float(15, "COMPRESSION when ATR percentile is at or below", minval = 0, maxval = 50, group = G_VOL, display = display.none)
 
-int    swingLen       = input.int(5, "Swing pivot strength (bars each side)", minval = 1, maxval = 20, group = G_STR, display = display.none)
+int    swingLen       = input.int(5, "Swing pivot strength (bars each side)", minval = 1, group = G_STR, display = display.none)
 
 float  stopAtr        = input.float(1.5, "Stop distance (x ATR)", minval = 0.1, step = 0.1, group = G_RSK, display = display.none)
 float  t1R            = input.float(1.5, "Target 1 (R multiple)", minval = 0.1, step = 0.1, group = G_RSK, display = display.none)
-float  t2R            = input.float(3.0, "Target 2 (R multiple)", minval = 0.2, step = 0.1, group = G_RSK, display = display.none)
-bool   beAtT1         = input.bool(true, "Move stop to breakeven at T1", group = G_RSK, display = display.none)
-float  partialPct     = input.float(50, "Bank % of the position at T1 (record only)", minval = 0, maxval = 100, group = G_RSK, display = display.none)
+float  t2R            = input.float(3.0, "Target 2 (R multiple)", minval = 0.1, step = 0.1, group = G_RSK, display = display.none)
 
-string packetMode     = input.string(PK_EVERY, "Send JSON packet", options = [PK_EVERY, PK_EVENTS, PK_OFF], group = G_AGT, tooltip = "Create ONE alert with condition 'Any alert() function call' and your receiver's webhook URL. Leave the message box as it is.", display = display.none)
-int    recentCount    = input.int(5, "Recent candles in packet", minval = 1, maxval = 8, group = G_AGT, display = display.none)
-string packetTag      = input.string("", "Packet tag (optional)", group = G_AGT, tooltip = "Copied into every packet. Use it to route several charts.", display = display.none)
+string packetMode     = input.string("Every bar close", "Send JSON packet", options = ["Every bar close", "Setups and trade updates", "Off"], group = G_AGT, tooltip = "Create ONE alert with condition 'Any alert() function call' and your webhook URL.", display = display.none)
+int    recentCount    = input.int(5, "Recent candles in packet", minval = 1, maxval = 10, group = G_AGT, display = display.none)
 bool   showPreview    = input.bool(false, "Show packet preview on chart", group = G_AGT, display = display.none)
 
 bool   showPanel      = input.bool(true, "Show Astra Readout panel", group = G_VIS, display = display.none)
@@ -94,65 +81,10 @@ color C_NEUT   = #787B86
 color C_WARN   = #FFD740
 color C_CYAN   = #00E5FF
 color C_PURPLE = #B388FF
+color C_BG     = #0B0E14
 color C_HEAD   = #161B26
+color C_SECT   = #121621
 color C_TEXT   = #E0E3EB
-
-// ═════════════════════════════════════════════════════════════════════════════
-// RECORD OF CLOSED TRADES (in R)
-// ═════════════════════════════════════════════════════════════════════════════
-type Book
-    int    trades  = 0
-    int    wins    = 0
-    int    losses  = 0
-    float  netR    = 0.0
-    float  last    = na
-    string lastWhy = ""
-
-method record(Book this, float r, string why) =>
-    this.trades += 1
-    this.netR   += r
-    if r > 0.05
-        this.wins += 1
-    else if r < -0.05
-        this.losses += 1
-    this.last    := r
-    this.lastWhy := why
-    true
-
-// ═════════════════════════════════════════════════════════════════════════════
-// HELPERS
-// ═════════════════════════════════════════════════════════════════════════════
-f_num(float x, string fmt) =>
-    na(x) ? "null" : str.tostring(x, fmt)
-
-f_bool(bool b) =>
-    b ? "true" : "false"
-
-// "TREND_UP" -> "Trend up"
-f_title(string s) =>
-    string t = str.lower(str.replace_all(s, "_", " "))
-    str.length(t) > 0 ? str.upper(str.substring(t, 0, 1)) + str.substring(t, 1) : t
-
-// Nearest of three prices above / below a reference price (na when none)
-f_nearAbove(float px, float a, float b, float c) =>
-    float best = na
-    if not na(a) and a > px
-        best := a
-    if not na(b) and b > px and (na(best) or b < best)
-        best := b
-    if not na(c) and c > px and (na(best) or c < best)
-        best := c
-    best
-
-f_nearBelow(float px, float a, float b, float c) =>
-    float best = na
-    if not na(a) and a < px
-        best := a
-    if not na(b) and b < px and (na(best) or b > best)
-        best := b
-    if not na(c) and c < px and (na(best) or c > best)
-        best := c
-    best
 
 // ═════════════════════════════════════════════════════════════════════════════
 // CORE CALCULATIONS
@@ -168,8 +100,6 @@ float atrPct  = ta.percentrank(atrV, atrPctLen)
 float volAvg  = ta.sma(volume, volLen)
 float relVol  = volAvg > 0 ? volume / volAvg : na
 float vwapV   = ta.vwap(hlc3)
-bool  macdUp  = macdHist > macdHist[1]
-float extNow  = atrV > 0 ? (close - emaF) / atrV : na
 
 // Previous day high and low (no lookahead leak)
 float pdh = request.security(syminfo.tickerid, "D", high[1], lookahead = barmerge.lookahead_on)
@@ -178,7 +108,7 @@ float pdl = request.security(syminfo.tickerid, "D", low[1], lookahead = barmerge
 // Higher-timeframe bias (no lookahead leak)
 bool htfValid = timeframe.in_seconds(htfTf) > timeframe.in_seconds()
 [htfClose, htfEma] = request.security(syminfo.tickerid, htfTf, [close[1], ta.ema(close, htfEmaLen)[1]], lookahead = barmerge.lookahead_on)
-int    htfBias    = not htfValid ? 0 : htfClose > htfEma ? 1 : htfClose < htfEma ? -1 : 0
+int htfBias = not htfValid ? 0 : htfClose > htfEma ? 1 : htfClose < htfEma ? -1 : 0
 string htfBiasStr = not htfValid ? "N/A" : htfBias == 1 ? "UP" : htfBias == -1 ? "DOWN" : "FLAT"
 
 // Trend description
@@ -188,54 +118,14 @@ string slopeStr = emaS > emaS[slopeLen] ? "RISING" : emaS < emaS[slopeLen] ? "FA
 // ═════════════════════════════════════════════════════════════════════════════
 // REGIME
 // ═════════════════════════════════════════════════════════════════════════════
-bool   trendUp    = close > emaS and emaS > emaS[slopeLen] and adxV >= adxTrend
-bool   trendDown  = close < emaS and emaS < emaS[slopeLen] and adxV >= adxTrend
-bool   highVol    = atrPct >= highVolPct
-bool   lowVol     = atrPct <= lowVolPct
-string regime     = highVol ? "HIGH_VOLATILITY" : trendUp ? "TREND_UP" : trendDown ? "TREND_DOWN" : lowVol ? "COMPRESSION" : "RANGE"
-int    regimeCode = highVol ? 2 : trendUp ? 1 : trendDown ? -1 : lowVol ? 3 : 0
+bool trendUp   = close > emaS and emaS > emaS[slopeLen] and adxV >= adxTrend
+bool trendDown = close < emaS and emaS < emaS[slopeLen] and adxV >= adxTrend
+bool highVol   = atrPct >= highVolPct
+string regime  = highVol ? "HIGH_VOLATILITY" : trendUp ? "TREND_UP" : trendDown ? "TREND_DOWN" : "RANGE"
+int regimeCode = highVol ? 2 : trendUp ? 1 : trendDown ? -1 : 0
 
 // ═════════════════════════════════════════════════════════════════════════════
-// MARKET STRUCTURE (confirmed swing pivots, no repainting)
-// ═════════════════════════════════════════════════════════════════════════════
-float ph = ta.pivothigh(high, swingLen, swingLen)
-float pl = ta.pivotlow(low, swingLen, swingLen)
-var float swingH1    = na
-var float swingH2    = na
-var float swingL1    = na
-var float swingL2    = na
-var bool  swingHUsed = false
-var bool  swingLUsed = false
-if not na(ph)
-    swingH2    := swingH1
-    swingH1    := ph
-    swingHUsed := false
-if not na(pl)
-    swingL2    := swingL1
-    swingL1    := pl
-    swingLUsed := false
-
-string structBias  = swingH1 > swingH2 and swingL1 > swingL2 ? "BULLISH" : swingH1 < swingH2 and swingL1 < swingL2 ? "BEARISH" : "MIXED"
-// A break is the first closed bar beyond the last swing. Each swing can be broken once.
-bool   breakUp     = barstate.isconfirmed and not swingHUsed and not na(swingH1) and close > swingH1
-bool   breakDown   = barstate.isconfirmed and not swingLUsed and not na(swingL1) and close < swingL1
-bool   choch       = (breakUp and structBias == "BEARISH") or (breakDown and structBias == "BULLISH")
-string structEvent = breakUp ? "BREAK_UP" : breakDown ? "BREAK_DOWN" : "NONE"
-if breakUp
-    swingHUsed := true
-if breakDown
-    swingLUsed := true
-
-// Nearest support and resistance, and the room to each in ATR
-float nearRes  = f_nearAbove(close, swingH1, swingH2, pdh)
-float nearSup  = f_nearBelow(close, swingL1, swingL2, pdl)
-float roomUp   = atrV > 0 and not na(nearRes) ? (nearRes - close) / atrV : na
-float roomDown = atrV > 0 and not na(nearSup) ? (close - nearSup) / atrV : na
-float t1Atr    = t1R * stopAtr
-
-// ═════════════════════════════════════════════════════════════════════════════
-// CONFLUENCE SCORES (0 to 100, six factors)
-// Trend 20, Momentum 20, Strength 15, Volume 15, Structure 15, Higher timeframe 15
+// CONFLUENCE SCORES (0 to 100, five factors worth 20 points each)
 // ═════════════════════════════════════════════════════════════════════════════
 bool bullBar = close > open
 bool bearBar = close < open
@@ -243,73 +133,66 @@ bool bearBar = close < open
 int lTrend = (emaF > emaM ? 7 : 0) + (emaM > emaS ? 7 : 0) + (close > emaF ? 6 : 0)
 int sTrend = (emaF < emaM ? 7 : 0) + (emaM < emaS ? 7 : 0) + (close < emaF ? 6 : 0)
 
-int lMom = (rsiV > 50 ? (rsiV >= rsiOB ? 4 : 10) : 0) + (macdHist > 0 ? 5 : 0) + (macdUp ? 5 : 0)
+int lMom = (rsiV > 50 ? (rsiV >= rsiOB ? 4 : 10) : 0) + (macdHist > 0 ? 5 : 0) + (macdHist > macdHist[1] ? 5 : 0)
 int sMom = (rsiV < 50 ? (rsiV <= rsiOS ? 4 : 10) : 0) + (macdHist < 0 ? 5 : 0) + (macdHist < macdHist[1] ? 5 : 0)
 
-int lStr = (diPlus > diMinus ? 7 : 0) + (diPlus > diMinus and adxV >= adxTrend ? 8 : 0)
-int sStr = (diMinus > diPlus ? 7 : 0) + (diMinus > diPlus and adxV >= adxTrend ? 8 : 0)
+int lStr = (diPlus > diMinus ? 10 : 0) + (diPlus > diMinus and adxV >= adxTrend ? 10 : 0)
+int sStr = (diMinus > diPlus ? 10 : 0) + (diMinus > diPlus and adxV >= adxTrend ? 10 : 0)
 
-int lVol = bullBar and relVol >= 1.5 ? 15 : bullBar and relVol >= 1.0 ? 9 : bullBar ? 4 : 0
-int sVol = bearBar and relVol >= 1.5 ? 15 : bearBar and relVol >= 1.0 ? 9 : bearBar ? 4 : 0
+int lVol = bullBar and relVol >= 1.5 ? 20 : bullBar and relVol >= 1.0 ? 12 : bullBar ? 6 : 0
+int sVol = bearBar and relVol >= 1.5 ? 20 : bearBar and relVol >= 1.0 ? 12 : bearBar ? 6 : 0
 
-int lStx = (structBias == "BULLISH" ? 8 : structBias == "MIXED" ? 4 : 0) + (close > swingH1 ? 7 : close > swingL1 ? 3 : 0)
-int sStx = (structBias == "BEARISH" ? 8 : structBias == "MIXED" ? 4 : 0) + (close < swingL1 ? 7 : close < swingH1 ? 3 : 0)
+int lHtf = htfBias == 1 ? 20 : htfBias == 0 ? 10 : 0
+int sHtf = htfBias == -1 ? 20 : htfBias == 0 ? 10 : 0
 
-int lHtf = htfBias == 1 ? 15 : htfBias == 0 ? 7 : 0
-int sHtf = htfBias == -1 ? 15 : htfBias == 0 ? 7 : 0
-
-int    longScore  = lTrend + lMom + lStr + lVol + lStx + lHtf
-int    shortScore = sTrend + sMom + sStr + sVol + sStx + sHtf
-int    edge       = math.abs(longScore - shortScore)
-int    leadDir    = longScore > shortScore ? 1 : shortScore > longScore ? -1 : 0
-string leadStr    = leadDir == 1 ? "LONG" : leadDir == -1 ? "SHORT" : "NONE"
-
-// Factors of the leading side (long when tied)
-bool ldL  = leadDir >= 0
-int  fTrd = ldL ? lTrend : sTrend
-int  fMom = ldL ? lMom : sMom
-int  fStr = ldL ? lStr : sStr
-int  fVol = ldL ? lVol : sVol
-int  fStx = ldL ? lStx : sStx
-int  fHtf = ldL ? lHtf : sHtf
-
-// A factor counts as aligned at 60% of its maximum
-f_aligned(int tr, int mo, int st, int vo, int sx, int hf) =>
-    (tr >= 12 ? 1 : 0) + (mo >= 12 ? 1 : 0) + (st >= 9 ? 1 : 0) + (vo >= 9 ? 1 : 0) + (sx >= 9 ? 1 : 0) + (hf >= 9 ? 1 : 0)
-
-int aligned = f_aligned(fTrd, fMom, fStr, fVol, fStx, fHtf)
+int longScore  = lTrend + lMom + lStr + lVol + lHtf
+int shortScore = sTrend + sMom + sStr + sVol + sHtf
 
 // ═════════════════════════════════════════════════════════════════════════════
-// CHECKS FOR THE LEADING SIDE (seven yes/no answers, so Astra never has to guess)
+// MARKET STRUCTURE (confirmed swing pivots, no repainting)
 // ═════════════════════════════════════════════════════════════════════════════
-int  ckDir    = leadDir == 0 ? 1 : leadDir
-bool ckTrend  = fTrd >= 14
-bool ckHtf    = htfBias == ckDir
-bool ckMom    = fMom >= 14
-bool ckVol    = relVol >= 1.0 and (ckDir == 1 ? bullBar : bearBar)
-bool ckStruct = fStx >= 11
-bool ckExt    = not na(extNow) and math.abs(extNow) <= extAtr
-bool ckRoom   = ckDir == 1 ? (na(roomUp) or roomUp >= t1Atr) : (na(roomDown) or roomDown >= t1Atr)
-int  ckPassed = (ckTrend ? 1 : 0) + (ckHtf ? 1 : 0) + (ckMom ? 1 : 0) + (ckVol ? 1 : 0) + (ckStruct ? 1 : 0) + (ckExt ? 1 : 0) + (ckRoom ? 1 : 0)
+float ph = ta.pivothigh(high, swingLen, swingLen)
+float pl = ta.pivotlow(low, swingLen, swingLen)
+var float swingH1 = na
+var float swingH2 = na
+var float swingL1 = na
+var float swingL2 = na
+if not na(ph)
+    swingH2 := swingH1
+    swingH1 := ph
+if not na(pl)
+    swingL2 := swingL1
+    swingL1 := pl
+
+string structBias = swingH1 > swingH2 and swingL1 > swingL2 ? "BULLISH" : swingH1 < swingH2 and swingL1 < swingL2 ? "BEARISH" : "MIXED"
+bool breakUp   = not na(swingH1) and close > swingH1 and close[1] <= swingH1
+bool breakDown = not na(swingL1) and close < swingL1 and close[1] >= swingL1
+string structEvent = breakUp ? "BREAK_UP" : breakDown ? "BREAK_DOWN" : "NONE"
 
 // ═════════════════════════════════════════════════════════════════════════════
 // CANDLE ANATOMY
 // ═════════════════════════════════════════════════════════════════════════════
+f_num(float x, string fmt) =>
+    na(x) ? "null" : str.tostring(x, fmt)
+
+f_bool(bool b) =>
+    b ? "true" : "false"
+
 // Shape-based pattern for the current candle. Context (trend, location) is Astra's job.
 f_pattern(float a) =>
-    float o    = open
-    float h    = high
-    float l    = low
-    float c    = close
-    float po   = open[1]
-    float pc   = close[1]
-    float pH   = high[1]
-    float pL   = low[1]
-    float rng  = h - l
+    float o   = open
+    float h   = high
+    float l   = low
+    float c   = close
+    float po  = open[1]
+    float pc  = close[1]
+    float pH  = high[1]
+    float pL  = low[1]
+    float rng = h - l
     float body = math.abs(c - o)
-    float up   = h - math.max(o, c)
-    float dn   = math.min(o, c) - l
-    string p   = "NONE"
+    float up  = h - math.max(o, c)
+    float dn  = math.min(o, c) - l
+    string p  = "NONE"
     if rng <= 0
         p := "FLAT"
     else if c > o and pc < po and c >= po and o <= pc
@@ -332,208 +215,170 @@ f_pattern(float a) =>
         p := c > o ? "WIDE_RANGE_BULL" : "WIDE_RANGE_BEAR"
     p
 
-float  cRng      = high - low
-float  cBody     = math.abs(close - open)
-float  cBodyPct  = cRng > 0 ? cBody / cRng * 100 : 0.0
-float  cUpPct    = cRng > 0 ? (high - math.max(open, close)) / cRng * 100 : 0.0
-float  cDnPct    = cRng > 0 ? (math.min(open, close) - low) / cRng * 100 : 0.0
-float  cRangeAtr = atrV > 0 ? cRng / atrV : na
-float  cClosePos = cRng > 0 ? (close - low) / cRng * 100 : 50.0
-float  cGapPct   = close[1] > 0 ? (open - close[1]) / close[1] * 100 : na
-bool   cAbovePH  = close > high[1]
-bool   cBelowPL  = close < low[1]
-string cDir      = bullBar ? "bull" : bearBar ? "bear" : "flat"
-string cDirChar  = bullBar ? "U" : bearBar ? "D" : "F"
-string cPattern  = f_pattern(atrV)
+// JSON body for the current candle. Built on every bar so older candles are read from its history.
+f_candleBody(string pattern) =>
+    float rng = high - low
+    string dir = close > open ? "bull" : close < open ? "bear" : "flat"
+    string s = '"o":' + f_num(open, format.mintick)
+    s += ',"h":' + f_num(high, format.mintick)
+    s += ',"l":' + f_num(low, format.mintick)
+    s += ',"c":' + f_num(close, format.mintick)
+    s += ',"v":' + f_num(volume, "#.####")
+    s += ',"dir":"' + dir + '"'
+    s += ',"body_pct":' + f_num(rng > 0 ? math.abs(close - open) / rng * 100 : 0.0, "#.#")
+    s += ',"range_atr":' + f_num(atrV > 0 ? rng / atrV : na, "#.##")
+    s += ',"pattern":"' + pattern + '"'
+    s
 
-// Compact JSON body for this candle. Built on every bar so older candles are read from history.
-string candleBody = '"o":' + f_num(open, format.mintick) + ',"h":' + f_num(high, format.mintick) + ',"l":' + f_num(low, format.mintick) + ',"c":' + f_num(close, format.mintick) + ',"v":' + f_num(volume, "#.####") + ',"dir":"' + cDir + '","body_pct":' + f_num(cBodyPct, "#.#") + ',"close_pos":' + f_num(cClosePos, "#") + ',"range_atr":' + f_num(cRangeAtr, "#.##") + ',"pattern":"' + cPattern + '"'
+float cRng      = high - low
+float cBody     = math.abs(close - open)
+float cBodyPct  = cRng > 0 ? cBody / cRng * 100 : 0.0
+float cUpPct    = cRng > 0 ? (high - math.max(open, close)) / cRng * 100 : 0.0
+float cDnPct    = cRng > 0 ? (math.min(open, close) - low) / cRng * 100 : 0.0
+float cRangeAtr = atrV > 0 ? cRng / atrV : na
+float cClosePos = cRng > 0 ? (close - low) / cRng * 100 : 50.0
+float cGapPct   = close[1] > 0 ? (open - close[1]) / close[1] * 100 : na
+string cDir     = bullBar ? "bull" : bearBar ? "bear" : "flat"
+string cPattern = f_pattern(atrV)
+string candleBody = f_candleBody(cPattern)
 max_bars_back(candleBody, 12)
-max_bars_back(cDirChar, 12)
-
-// One plain-English sentence about the candle that just closed
-string bPat    = cPattern == "NONE" ? (bullBar ? "Bullish candle" : bearBar ? "Bearish candle" : "Flat candle") : f_title(cPattern) + " candle"
-string bLoc    = cClosePos >= 75 ? "closed in the top quarter of its range" : cClosePos <= 25 ? "closed in the bottom quarter of its range" : "closed mid-range"
-string bVol    = na(relVol) ? "with no volume data" : "on " + str.tostring(relVol, "0.0#") + "x average volume"
-string bStruct = breakUp ? (choch ? " Change of character up: closed above the last swing high." : " Closed above the last swing high.") : breakDown ? (choch ? " Change of character down: closed below the last swing low." : " Closed below the last swing low.") : ""
-string brief   = bPat + ", " + (na(cRangeAtr) ? "n/a" : str.tostring(cRangeAtr, "0.0#")) + "x ATR range, " + bLoc + " " + bVol + "." + bStruct + " Regime " + str.lower(f_title(regime)) + ", HTF " + str.lower(htfBiasStr) + ". Long " + str.tostring(longScore) + " vs short " + str.tostring(shortScore) + "."
 
 // ═════════════════════════════════════════════════════════════════════════════
 // SETUPS AND TRADE TRACKING (closed bars only)
 // ═════════════════════════════════════════════════════════════════════════════
-bool longCond  = longScore >= scoreThreshold and longScore[1] < scoreThreshold and regime != "TREND_DOWN" and not (blockHighVol and highVol)
-bool shortCond = shortScore >= scoreThreshold and shortScore[1] < scoreThreshold and regime != "TREND_UP" and not (blockHighVol and highVol)
+bool longCond  = longScore >= scoreThreshold and longScore[1] < scoreThreshold and regime != "TREND_DOWN" and not (blockHighVol and regime == "HIGH_VOLATILITY")
+bool shortCond = shortScore >= scoreThreshold and shortScore[1] < scoreThreshold and regime != "TREND_UP" and not (blockHighVol and regime == "HIGH_VOLATILITY")
 bool longSig   = longCond and not shortCond and barstate.isconfirmed
 bool shortSig  = shortCond and not longCond and barstate.isconfirmed
 
-var int    tSide       = 0
-var string tSideStr    = "NONE"
-var string tStatus     = "NONE"
-var float  tEntry      = na
-var float  tStop       = na
-var float  tRisk       = na
-var float  tT1         = na
-var float  tT2         = na
-var int    tBar        = na
-var bool   tT1Hit      = false
+var int    tSide     = 0
+var string tSideStr  = "NONE"
+var string tStatus   = "NONE"
+var float  tEntry    = na
+var float  tStop     = na
+var float  tT1       = na
+var float  tT2       = na
+var int    tBar      = na
 var int    lastSigBar  = na
 var string lastSigSide = "NONE"
-var Book   book        = Book.new()
-
-bool   openedLong  = false
-bool   openedShort = false
-bool   tradeUpdate = false
-bool   closedNow   = false
-float  exitPx      = na
-float  exitR       = na
-string exitWhy     = ""
+bool tradeUpdate = false
+bool openedLong  = false
+bool openedShort = false
 
 if barstate.isconfirmed
     string statusBefore = tStatus
     // 1) Update the open trade with this bar's range (stop checked first: conservative)
     if tSide != 0 and bar_index > tBar
-        bool stopHit = tSide == 1 ? low <= tStop : high >= tStop
-        bool t2Hit   = tSide == 1 ? high >= tT2 : low <= tT2
-        bool t1Touch = tSide == 1 ? high >= tT1 : low <= tT1
-        if stopHit
-            closedNow := true
-            exitPx    := tStop
-            exitWhy   := tT1Hit ? (beAtT1 ? "Stopped at breakeven" : "Stopped after T1") : "Stopped"
-            tStatus   := tT1Hit ? (beAtT1 ? "STOPPED_AT_BREAKEVEN" : "STOPPED_AFTER_T1") : "STOPPED"
-        else if t2Hit
-            closedNow := true
-            exitPx    := tT2
-            exitWhy   := "Target 2"
-            tStatus   := "TARGET_2_HIT"
-            tT1Hit    := true
-        else if t1Touch and not tT1Hit
-            tT1Hit  := true
-            tStatus := "TARGET_1_HIT"
-            if beAtT1
-                tStop := tEntry
-    // 2) An opposite setup closes the open trade at this close
-    bool flipTrade = (longSig and tSide == -1) or (shortSig and tSide == 1)
-    if flipTrade and not closedNow
-        closedNow := true
-        exitPx    := close
-        exitWhy   := "Reversed"
-        tStatus   := "REVERSED"
-    if closedNow
-        float part  = tT1Hit ? partialPct / 100 : 0.0
-        float restR = tRisk > 0 ? (exitPx - tEntry) * tSide / tRisk : 0.0
-        exitR := part * t1R + (1 - part) * restR
-        book.record(exitR, exitWhy)
-        tSide := 0
-    // 3) Open a new setup. A setup in the same direction as an open trade is ignored.
-    if longSig and tSide == 0
+        if tSide == 1
+            if low <= tStop
+                tStatus := tStatus == "TARGET_1_HIT" ? "STOPPED_AFTER_T1" : "STOPPED"
+                tSide := 0
+            else if high >= tT2
+                tStatus := "TARGET_2_HIT"
+                tSide := 0
+            else if high >= tT1 and tStatus == "ACTIVE"
+                tStatus := "TARGET_1_HIT"
+        else
+            if high >= tStop
+                tStatus := tStatus == "TARGET_1_HIT" ? "STOPPED_AFTER_T1" : "STOPPED"
+                tSide := 0
+            else if low <= tT2
+                tStatus := "TARGET_2_HIT"
+                tSide := 0
+            else if low <= tT1 and tStatus == "ACTIVE"
+                tStatus := "TARGET_1_HIT"
+    // 2) Open a new setup. A setup in the same direction as an open trade is ignored;
+    //    an opposite setup replaces the open trade.
+    if longSig and tSide != 1
         openedLong := true
-        tSide    := 1
+        tSide := 1
         tSideStr := "LONG"
-        tEntry   := close
-        tStop    := close - stopAtr * atrV
-        tRisk    := tEntry - tStop
-        tT1      := tEntry + t1R * tRisk
-        tT2      := tEntry + t2R * tRisk
-        tBar     := bar_index
-        tT1Hit   := false
-        tStatus  := "ACTIVE"
-        lastSigBar  := bar_index
+        tEntry := close
+        tStop := close - stopAtr * atrV
+        float riskL = tEntry - tStop
+        tT1 := tEntry + t1R * riskL
+        tT2 := tEntry + t2R * riskL
+        tBar := bar_index
+        tStatus := "ACTIVE"
+        lastSigBar := bar_index
         lastSigSide := "LONG"
-    else if shortSig and tSide == 0
+    else if shortSig and tSide != -1
         openedShort := true
-        tSide    := -1
+        tSide := -1
         tSideStr := "SHORT"
-        tEntry   := close
-        tStop    := close + stopAtr * atrV
-        tRisk    := tStop - tEntry
-        tT1      := tEntry - t1R * tRisk
-        tT2      := tEntry - t2R * tRisk
-        tBar     := bar_index
-        tT1Hit   := false
-        tStatus  := "ACTIVE"
-        lastSigBar  := bar_index
+        tEntry := close
+        tStop := close + stopAtr * atrV
+        float riskS = tStop - tEntry
+        tT1 := tEntry - t1R * riskS
+        tT2 := tEntry - t2R * riskS
+        tBar := bar_index
+        tStatus := "ACTIVE"
+        lastSigBar := bar_index
         lastSigSide := "SHORT"
     tradeUpdate := tStatus != statusBefore and not openedLong and not openedShort
 
-string eventStr  = openedLong ? "LONG_SETUP" : openedShort ? "SHORT_SETUP" : tradeUpdate ? "TRADE_UPDATE" : "BAR_CLOSE"
-float  openR     = tSide != 0 and tRisk > 0 ? (close - tEntry) * tSide / tRisk : na
+string eventStr = openedLong ? "LONG_SETUP" : openedShort ? "SHORT_SETUP" : tradeUpdate ? "TRADE_UPDATE" : "BAR_CLOSE"
 string stateCode = "ASTRA|" + syminfo.ticker + "|" + timeframe.period + "|" + regime + "|L" + str.tostring(longScore) + "|S" + str.tostring(shortScore) + "|" + tSideStr + ":" + tStatus
 
 // ═════════════════════════════════════════════════════════════════════════════
 // JSON PACKET FOR GPT-6.3 ASTRA (schema: gpt-6.3-astra/v1, see docs/PACKET_SCHEMA.md)
 // ═════════════════════════════════════════════════════════════════════════════
-f_factors(int tr, int mo, int st, int vo, int sx, int hf) =>
-    '{"trend":' + str.tostring(tr) + ',"momentum":' + str.tostring(mo) + ',"strength":' + str.tostring(st) + ',"volume":' + str.tostring(vo) + ',"structure":' + str.tostring(sx) + ',"htf":' + str.tostring(hf) + '}'
-
 f_packet() =>
-    string fp  = format.mintick
-    string tag = str.replace_all(str.replace_all(packetTag, "\\", "/"), "\"", "'")
-    string pk  = '{"schema":"' + SCHEMA + '","reply_schema":"astra-signal/v1"'
-    pk += ',"event":"' + eventStr + '","tag":"' + tag + '"'
-    pk += ',"symbol":"' + syminfo.prefix + ":" + syminfo.ticker + '","timeframe":"' + timeframe.period + '"'
-    pk += ',"time":"' + str.format_time(time_close, "yyyy-MM-dd'T'HH:mm:ss'Z'", "UTC") + '"'
+    string fp = format.mintick
+    string t  = str.format_time(time_close, "yyyy-MM-dd'T'HH:mm:ss'Z'", "UTC")
+    string pk = '{"schema":"gpt-6.3-astra/v1"'
+    pk += ',"event":"' + eventStr + '"'
+    pk += ',"symbol":"' + syminfo.prefix + ":" + syminfo.ticker + '"'
+    pk += ',"timeframe":"' + timeframe.period + '"'
+    pk += ',"time":"' + t + '"'
     pk += ',"state_code":"' + stateCode + '"'
-    pk += ',"brief":"' + brief + '"'
     // Candle breakdown
     pk += ',"candle":{"open":' + f_num(open, fp) + ',"high":' + f_num(high, fp) + ',"low":' + f_num(low, fp) + ',"close":' + f_num(close, fp)
     pk += ',"volume":' + f_num(volume, "#.####") + ',"direction":"' + cDir + '"'
     pk += ',"body_pct":' + f_num(cBodyPct, "#.#") + ',"upper_wick_pct":' + f_num(cUpPct, "#.#") + ',"lower_wick_pct":' + f_num(cDnPct, "#.#")
     pk += ',"range_atr":' + f_num(cRangeAtr, "#.##") + ',"close_position_pct":' + f_num(cClosePos, "#.#") + ',"gap_pct":' + f_num(cGapPct, "#.###")
-    pk += ',"closed_above_prev_high":' + f_bool(cAbovePH) + ',"closed_below_prev_low":' + f_bool(cBelowPL) + ',"pattern":"' + cPattern + '"}'
-    // Sequence: a direction tape and the last N candles, oldest first
-    string tape  = ""
-    int    ups   = 0
-    int    downs = 0
-    int    hc    = 0
-    string rc    = "["
+    pk += ',"closed_above_prev_high":' + f_bool(close > high[1]) + ',"closed_below_prev_low":' + f_bool(close < low[1])
+    pk += ',"pattern":"' + cPattern + '"}'
+    // Recent candles, oldest first
+    string rc = "["
     for k = recentCount - 1 to 0
-        tape += cDirChar[k]
-        ups   += cDirChar[k] == "U" ? 1 : 0
-        downs += cDirChar[k] == "D" ? 1 : 0
-        if k < recentCount - 1
-            hc += close[k] > close[k + 1] ? 1 : 0
         rc += '{"bars_ago":' + str.tostring(k) + "," + candleBody[k] + "}" + (k > 0 ? "," : "")
-    float netAtr = atrV > 0 ? (close - open[recentCount - 1]) / atrV : na
-    pk += ',"sequence":{"tape":"' + tape + '","bull":' + str.tostring(ups) + ',"bear":' + str.tostring(downs) + ',"higher_closes":' + str.tostring(hc) + ',"net_move_atr":' + f_num(netAtr, "#.##") + '}'
     pk += ',"recent_candles":' + rc + "]"
     // Context
     pk += ',"regime":"' + regime + '"'
-    pk += ',"trend":{"ema_fast":' + f_num(emaF, fp) + ',"ema_mid":' + f_num(emaM, fp) + ',"ema_slow":' + f_num(emaS, fp) + ',"stack":"' + stackStr + '","slow_slope":"' + slopeStr + '","distance_fast_atr":' + f_num(extNow, "#.##") + ',"htf":"' + htfTf + '","htf_bias":"' + htfBiasStr + '"}'
-    pk += ',"momentum":{"rsi":' + f_num(rsiV, "#.##") + ',"macd_hist":' + f_num(macdHist, "#.######") + ',"macd_hist_rising":' + f_bool(macdUp) + '}'
+    pk += ',"trend":{"ema_fast":' + f_num(emaF, fp) + ',"ema_mid":' + f_num(emaM, fp) + ',"ema_slow":' + f_num(emaS, fp)
+    pk += ',"stack":"' + stackStr + '","slow_slope":"' + slopeStr + '","htf":"' + htfTf + '","htf_bias":"' + htfBiasStr + '"}'
+    pk += ',"momentum":{"rsi":' + f_num(rsiV, "#.##") + ',"macd_hist":' + f_num(macdHist, "#.######") + ',"macd_hist_rising":' + f_bool(macdHist > macdHist[1]) + '}'
     pk += ',"strength":{"adx":' + f_num(adxV, "#.##") + ',"di_plus":' + f_num(diPlus, "#.##") + ',"di_minus":' + f_num(diMinus, "#.##") + '}'
-    pk += ',"volatility":{"atr":' + f_num(atrV, fp) + ',"atr_pct_of_price":' + f_num(close > 0 ? atrV / close * 100 : na, "#.###") + ',"atr_percentile":' + f_num(atrPct, "#.#") + '}'
+    pk += ',"volatility":{"atr":' + f_num(atrV, fp) + ',"atr_percentile":' + f_num(atrPct, "#.#") + '}'
     pk += ',"volume":{"relative":' + f_num(relVol, "#.##") + '}'
-    // Structure and levels
-    pk += ',"structure":{"bias":"' + structBias + '","event":"' + structEvent + '","change_of_character":' + f_bool(choch) + ',"last_swing_high":' + f_num(swingH1, fp) + ',"last_swing_low":' + f_num(swingL1, fp) + '}'
-    pk += ',"levels":{"prev_day_high":' + f_num(pdh, fp) + ',"prev_day_low":' + f_num(pdl, fp) + ',"vwap":' + f_num(vwapV, fp) + ',"nearest_resistance":' + f_num(nearRes, fp) + ',"nearest_support":' + f_num(nearSup, fp) + ',"room_up_atr":' + f_num(roomUp, "#.##") + ',"room_down_atr":' + f_num(roomDown, "#.##") + '}'
-    // Scores and checks
-    pk += ',"scores":{"long":' + str.tostring(longScore) + ',"short":' + str.tostring(shortScore) + ',"threshold":' + str.tostring(scoreThreshold) + ',"lead":"' + leadStr + '","edge":' + str.tostring(edge) + ',"aligned":' + str.tostring(aligned)
-    pk += ',"long_factors":' + f_factors(lTrend, lMom, lStr, lVol, lStx, lHtf) + ',"short_factors":' + f_factors(sTrend, sMom, sStr, sVol, sStx, sHtf) + '}'
-    pk += ',"checks":{"side":"' + (ckDir == 1 ? "LONG" : "SHORT") + '","passed":' + str.tostring(ckPassed) + ',"of":7,"trend_aligned":' + f_bool(ckTrend) + ',"htf_aligned":' + f_bool(ckHtf) + ',"momentum_confirms":' + f_bool(ckMom) + ',"volume_confirms":' + f_bool(ckVol) + ',"structure_confirms":' + f_bool(ckStruct) + ',"not_overextended":' + f_bool(ckExt) + ',"room_to_target_1":' + f_bool(ckRoom) + '}'
-    // Trade map and record
-    pk += ',"trade":{"side":"' + tSideStr + '","status":"' + tStatus + '","entry":' + f_num(tEntry, fp) + ',"stop":' + f_num(tStop, fp) + ',"target_1":' + f_num(tT1, fp) + ',"target_2":' + f_num(tT2, fp)
-    pk += ',"risk_per_unit":' + f_num(tRisk, fp) + ',"open_r":' + f_num(openR, "#.##") + ',"bars_since_entry":' + (na(tBar) ? "null" : str.tostring(bar_index - tBar)) + ',"closed_now":' + f_bool(closedNow) + ',"result_r":' + (closedNow ? f_num(exitR, "#.##") : "null") + '}'
+    pk += ',"structure":{"bias":"' + structBias + '","event":"' + structEvent + '","last_swing_high":' + f_num(swingH1, fp) + ',"last_swing_low":' + f_num(swingL1, fp) + '}'
+    pk += ',"levels":{"prev_day_high":' + f_num(pdh, fp) + ',"prev_day_low":' + f_num(pdl, fp) + ',"vwap":' + f_num(vwapV, fp) + '}'
+    // Scores
+    pk += ',"scores":{"long":' + str.tostring(longScore) + ',"short":' + str.tostring(shortScore) + ',"threshold":' + str.tostring(scoreThreshold)
+    pk += ',"long_factors":{"trend":' + str.tostring(lTrend) + ',"momentum":' + str.tostring(lMom) + ',"strength":' + str.tostring(lStr) + ',"volume":' + str.tostring(lVol) + ',"htf":' + str.tostring(lHtf) + '}'
+    pk += ',"short_factors":{"trend":' + str.tostring(sTrend) + ',"momentum":' + str.tostring(sMom) + ',"strength":' + str.tostring(sStr) + ',"volume":' + str.tostring(sVol) + ',"htf":' + str.tostring(sHtf) + '}}'
+    // Trade map
+    pk += ',"trade":{"side":"' + tSideStr + '","status":"' + tStatus + '","entry":' + f_num(tEntry, fp) + ',"stop":' + f_num(tStop, fp)
+    pk += ',"target_1":' + f_num(tT1, fp) + ',"target_2":' + f_num(tT2, fp) + ',"bars_since_entry":' + (na(tBar) ? "null" : str.tostring(bar_index - tBar)) + '}'
     pk += ',"last_setup":{"side":"' + lastSigSide + '","bars_ago":' + (na(lastSigBar) ? "null" : str.tostring(bar_index - lastSigBar)) + '}'
-    pk += ',"record":{"trades":' + str.tostring(book.trades) + ',"wins":' + str.tostring(book.wins) + ',"losses":' + str.tostring(book.losses) + ',"win_rate":' + f_num(book.trades > 0 ? book.wins * 100.0 / book.trades : na, "#.#") + ',"net_r":' + str.tostring(book.netR, "#.##") + '}'
     pk += '}'
     pk
 
-bool   wantPacket = packetMode == PK_EVERY or (packetMode == PK_EVENTS and eventStr != "BAR_CLOSE")
-bool   sendNow    = barstate.isconfirmed and barstate.isrealtime and wantPacket
-string packet     = ""
-if sendNow or (showPreview and barstate.islast)
-    packet := f_packet()
-if sendNow
-    alert(packet, alert.freq_all)
-if showPreview and barstate.islast
-    var label prev = na
-    label.delete(prev)
-    prev := label.new(bar_index + 14, close, packet, style = label.style_label_left, color = color.new(C_HEAD, 0), textcolor = C_TEXT, size = size.tiny, textalign = text.align_left)
+bool wantPacket = packetMode == "Every bar close" or (packetMode == "Setups and trade updates" and eventStr != "BAR_CLOSE")
+string packet = f_packet()
+if barstate.islast and (wantPacket or showPreview)
+    if wantPacket
+        alert(packet, alert.freq_once_per_bar_close)
+    if showPreview
+        var label prev = na
+        label.delete(prev)
+        prev := label.new(bar_index + 14, close, packet, style = label.style_label_left, color = color.new(C_HEAD, 0), textcolor = C_TEXT, size = size.tiny, textalign = text.align_left)
 
 // Static alerts for people who only want notifications (no JSON)
 alertcondition(openedLong, "Astra: LONG setup", "GPT-6.3 Astra Indicator: LONG setup on {{ticker}} ({{interval}}) at {{close}}")
 alertcondition(openedShort, "Astra: SHORT setup", "GPT-6.3 Astra Indicator: SHORT setup on {{ticker}} ({{interval}}) at {{close}}")
-alertcondition(closedNow, "Astra: trade closed", "GPT-6.3 Astra Indicator: trade closed on {{ticker}} ({{interval}}) at {{close}}")
+
 
 // ═════════════════════════════════════════════════════════════════════════════
 // VISUALS: EMA RIBBON, LEVELS, STRUCTURE
@@ -550,10 +395,8 @@ plot(showLevels ? vwapV : na, "VWAP", color = color.new(#FFFFFF, 55), linewidth 
 
 plotshape(showStructure and not na(ph) ? ph : na, "Swing high", shape.circle, location.absolute, color.new(C_BEAR, 30), offset = -swingLen, size = size.tiny, display = display.pane)
 plotshape(showStructure and not na(pl) ? pl : na, "Swing low", shape.circle, location.absolute, color.new(C_BULL, 30), offset = -swingLen, size = size.tiny, display = display.pane)
-plotshape(showStructure and breakUp and not choch, "Break up", shape.triangleup, location.belowbar, color.new(C_BULL, 35), size = size.tiny, text = "BOS", textcolor = color.new(C_BULL, 35), display = display.pane)
-plotshape(showStructure and breakDown and not choch, "Break down", shape.triangledown, location.abovebar, color.new(C_BEAR, 35), size = size.tiny, text = "BOS", textcolor = color.new(C_BEAR, 35), display = display.pane)
-plotshape(showStructure and breakUp and choch, "Change of character up", shape.triangleup, location.belowbar, color.new(C_CYAN, 30), size = size.tiny, text = "CHoCH", textcolor = color.new(C_CYAN, 30), display = display.pane)
-plotshape(showStructure and breakDown and choch, "Change of character down", shape.triangledown, location.abovebar, color.new(C_CYAN, 30), size = size.tiny, text = "CHoCH", textcolor = color.new(C_CYAN, 30), display = display.pane)
+plotshape(showStructure and breakUp and barstate.isconfirmed, "Break up", shape.triangleup, location.belowbar, color.new(C_BULL, 35), size = size.tiny, text = "BOS", textcolor = color.new(C_BULL, 35), display = display.pane)
+plotshape(showStructure and breakDown and barstate.isconfirmed, "Break down", shape.triangledown, location.abovebar, color.new(C_BEAR, 35), size = size.tiny, text = "BOS", textcolor = color.new(C_BEAR, 35), display = display.pane)
 
 color scoreCol = longScore >= scoreThreshold ? C_BULL : shortScore >= scoreThreshold ? C_BEAR : longScore > shortScore ? color.new(C_BULL, 55) : shortScore > longScore ? color.new(C_BEAR, 55) : C_NEUT
 barcolor(colorCandles ? scoreCol : na)
@@ -564,24 +407,19 @@ bgcolor(showRegimeBg ? regimeBg : na)
 // ═════════════════════════════════════════════════════════════════════════════
 // VISUALS: SETUP LABELS AND POSITION BOXES
 // ═════════════════════════════════════════════════════════════════════════════
-f_tip(int tr, int mo, int st, int vo, int sx, int hf) =>
-    "Trend " + str.tostring(tr) + "/20\nMomentum " + str.tostring(mo) + "/20\nStrength " + str.tostring(st) + "/15\nVolume " + str.tostring(vo) + "/15\nStructure " + str.tostring(sx) + "/15\nHigher TF " + str.tostring(hf) + "/15\nChecks " + str.tostring(ckPassed) + "/7\nRegime " + regime
+f_tip(int tr, int mo, int st, int vo, int hf) =>
+    "Trend " + str.tostring(tr) + "/20\nMomentum " + str.tostring(mo) + "/20\nStrength " + str.tostring(st) + "/20\nVolume " + str.tostring(vo) + "/20\nHigher TF " + str.tostring(hf) + "/20\nRegime " + regime
 
 if showMarkers and openedLong
-    label.new(bar_index, low, "▲ LONG " + str.tostring(longScore), yloc = yloc.belowbar, style = label.style_label_up, color = C_BULL, textcolor = #0B0E14, size = size.small, tooltip = f_tip(lTrend, lMom, lStr, lVol, lStx, lHtf))
+    label.new(bar_index, low, "▲ LONG " + str.tostring(longScore), yloc = yloc.belowbar, style = label.style_label_up, color = C_BULL, textcolor = #0B0E14, size = size.small, tooltip = f_tip(lTrend, lMom, lStr, lVol, lHtf))
 if showMarkers and openedShort
-    label.new(bar_index, high, "▼ SHORT " + str.tostring(shortScore), yloc = yloc.abovebar, style = label.style_label_down, color = C_BEAR, textcolor = color.white, size = size.small, tooltip = f_tip(sTrend, sMom, sStr, sVol, sStx, sHtf))
+    label.new(bar_index, high, "▼ SHORT " + str.tostring(shortScore), yloc = yloc.abovebar, style = label.style_label_down, color = C_BEAR, textcolor = color.white, size = size.small, tooltip = f_tip(sTrend, sMom, sStr, sVol, sHtf))
 
 var box  riskBox   = na
 var box  rewardBox = na
 var line t1Line    = na
 
 if showTrade and barstate.isconfirmed
-    // A trade that closed on this bar stops here (also when an opposite setup replaces it)
-    if closedNow
-        box.set_right(riskBox, bar_index)
-        box.set_right(rewardBox, bar_index)
-        line.set_x2(t1Line, bar_index)
     if openedLong or openedShort
         float rTop = tSide == 1 ? tEntry : tStop
         float rBot = tSide == 1 ? tStop : tEntry
@@ -590,6 +428,10 @@ if showTrade and barstate.isconfirmed
         riskBox   := box.new(bar_index, rTop, bar_index + 1, rBot, border_color = color.new(C_BEAR, 55), bgcolor = color.new(C_BEAR, 84), text = "RISK 1R", text_color = color.new(C_BEAR, 20), text_size = size.tiny, text_halign = text.align_left, text_valign = text.align_center)
         rewardBox := box.new(bar_index, gTop, bar_index + 1, gBot, border_color = color.new(C_BULL, 55), bgcolor = color.new(C_BULL, 86), text = "REWARD " + str.tostring(t2R, "#.#") + "R", text_color = color.new(C_BULL, 20), text_size = size.tiny, text_halign = text.align_left, text_valign = text.align_center)
         t1Line    := line.new(bar_index, tT1, bar_index + 1, tT1, color = color.new(C_BULL, 30), style = line.style_dashed, width = 1)
+    else if tradeUpdate and tSide == 0
+        box.set_right(riskBox, bar_index)
+        box.set_right(rewardBox, bar_index)
+        line.set_x2(t1Line, bar_index)
     else if tSide != 0
         box.set_right(riskBox, bar_index + 1)
         box.set_right(rewardBox, bar_index + 1)
@@ -618,8 +460,8 @@ if barstate.islast
         box.set_right(rewardBox, bar_index + 4)
         line.set_x2(t1Line, bar_index + 4)
         tagEntry := f_tag(tEntry, "ENTRY  " + str.tostring(tEntry, format.mintick), color.new(C_HEAD, 0), C_TEXT)
-        tagStop  := f_tag(tStop, (tT1Hit and beAtT1 ? "STOP (BE)  " : "STOP  ") + str.tostring(tStop, format.mintick), color.new(C_BEAR, 10), color.white)
-        tagT1    := f_tag(tT1, (tT1Hit ? "T1 ✓  " : "T1  ") + str.tostring(tT1, format.mintick), color.new(C_BULL, 45), #0B0E14)
+        tagStop  := f_tag(tStop, "STOP  " + str.tostring(tStop, format.mintick), color.new(C_BEAR, 10), color.white)
+        tagT1    := f_tag(tT1, "T1  " + str.tostring(tT1, format.mintick), color.new(C_BULL, 45), #0B0E14)
         tagT2    := f_tag(tT2, "T2  " + str.tostring(tT2, format.mintick), color.new(C_BULL, 10), #0B0E14)
     if showLevels
         tagPdh := label.new(bar_index + 1, pdh, "PDH", style = label.style_none, textcolor = color.new(C_NEUT, 0), size = size.tiny)
@@ -630,8 +472,7 @@ if barstate.islast
 // ═════════════════════════════════════════════════════════════════════════════
 plot(longScore, "Long score", color = C_BULL, display = display.data_window)
 plot(shortScore, "Short score", color = C_BEAR, display = display.data_window)
-plot(ckPassed, "Checks passed (of 7)", display = display.data_window)
-plot(regimeCode, "Regime code (1 up, -1 down, 0 range, 2 high vol, 3 compression)", display = display.data_window)
+plot(regimeCode, "Regime code (1 up, -1 down, 0 range, 2 high vol)", display = display.data_window)
 plot(htfBias, "HTF bias (1 up, -1 down, 0 flat)", display = display.data_window)
 plot(rsiV, "RSI", display = display.data_window)
 plot(adxV, "ADX", display = display.data_window)
@@ -656,6 +497,16 @@ f_size(string s) =>
         "Normal" => size.normal
         => size.small
 
+
+// "TREND_UP" -> "Trend up"
+f_title(string s) =>
+    string t = str.lower(str.replace_all(s, "_", " "))
+    str.length(t) > 0 ? str.upper(str.substring(t, 0, 1)) + str.substring(t, 1) : t
+
+// How many of the five factors are clearly aligned (12+ of 20 points)
+f_aligned(int a, int b, int c, int d, int e) =>
+    (a >= 12 ? 1 : 0) + (b >= 12 ? 1 : 0) + (c >= 12 ? 1 : 0) + (d >= 12 ? 1 : 0) + (e >= 12 ? 1 : 0)
+
 color P_BG    = #0E1117
 color P_LINE  = #1C2230
 color P_KEY   = #8B93A7
@@ -663,7 +514,7 @@ color P_VAL   = #E6E9EF
 
 string PANEL_SIZE = f_size(panelSizeIn)
 string HERO_SIZE  = panelSizeIn == "Tiny" ? size.normal : size.large
-int    PANEL_ROWS = 16
+int    PANEL_ROWS = 14
 var table panel = table.new(f_pos(panelPosIn), 2, PANEL_ROWS, bgcolor = P_BG, frame_color = #232A3A, frame_width = 1, border_color = P_LINE, border_width = 1)
 
 f_cell(int c, int r, string txt, color tc, color bg, string sz, string halign) =>
@@ -683,13 +534,14 @@ if showPanel and barstate.islast
     string fp = format.mintick
     bool longLeads = tSide == 1 or (tSide == 0 and longScore >= shortScore)
     int lead = longLeads ? longScore : shortScore
+    int aligned = longLeads ? f_aligned(lTrend, lMom, lStr, lVol, lHtf) : f_aligned(sTrend, sMom, sStr, sVol, sHtf)
 
     // Hero: the one thing to know
     string hero = tSide == 1 ? "LONG   " + str.tostring(longScore) : tSide == -1 ? "SHORT   " + str.tostring(shortScore) : "WAIT"
     color heroBg = tSide == 1 ? C_BULL : tSide == -1 ? C_BEAR : #1A1F2B
     color heroTc = tSide == 1 ? #06140C : tSide == -1 ? color.white : P_VAL
-    string sub = tSide != 0 ? (tStatus == "ACTIVE" ? "Setup active" : "Setup active · " + f_title(tStatus)) : blockHighVol and highVol ? "Stand aside · high volatility" : lead >= scoreThreshold - 15 ? (longLeads ? "Long" : "Short") + " building · " + str.tostring(lead) + " of " + str.tostring(scoreThreshold) : "No confluence yet"
-    color regimeCol = regime == "TREND_UP" ? C_BULL : regime == "TREND_DOWN" ? C_BEAR : regime == "HIGH_VOLATILITY" ? C_WARN : regime == "COMPRESSION" ? C_PURPLE : P_VAL
+    string sub = tSide != 0 ? (tStatus == "ACTIVE" ? "Setup active" : "Setup active · " + f_title(tStatus)) : lead >= scoreThreshold - 15 ? (longLeads ? "Long" : "Short") + " building · " + str.tostring(lead) + " of " + str.tostring(scoreThreshold) : "No confluence yet"
+    color regimeCol = regime == "TREND_UP" ? C_BULL : regime == "TREND_DOWN" ? C_BEAR : regime == "HIGH_VOLATILITY" ? C_WARN : P_VAL
 
     int r = 0
     f_cell(0, r, "GPT-6.3 ASTRA", C_CYAN, P_BG, size.tiny, text.align_left)
@@ -703,22 +555,22 @@ if showPanel and barstate.islast
     r += 1
     f_row(r, "Long / Short", str.tostring(longScore) + "  /  " + str.tostring(shortScore), longScore > shortScore ? C_BULL : shortScore > longScore ? C_BEAR : P_VAL)
     r += 1
-    f_row(r, "Confluence", str.tostring(aligned) + " of 6 aligned", aligned >= 5 ? C_BULL : aligned >= 3 ? C_WARN : P_KEY)
-    r += 1
-    f_row(r, "Checks", str.tostring(ckPassed) + " of 7 pass", ckPassed >= 6 ? C_BULL : ckPassed >= 4 ? C_WARN : P_KEY)
+    f_row(r, "Confluence", str.tostring(aligned) + " of 5 aligned", aligned >= 4 ? C_BULL : aligned >= 3 ? C_WARN : P_KEY)
     r += 1
 
     if tSide != 0
+        float riskU = tSide == 1 ? tEntry - tStop : tStop - tEntry
+        float rNow = riskU > 0 ? (tSide == 1 ? close - tEntry : tEntry - close) / riskU : na
         f_row(r, "Entry", f_num(tEntry, fp), P_VAL)
         r += 1
-        f_row(r, "Stop", f_num(tStop, fp) + (tT1Hit and beAtT1 ? " (BE)" : ""), C_BEAR)
+        f_row(r, "Stop", f_num(tStop, fp), C_BEAR)
         r += 1
         f_row(r, "Targets", f_num(tT1, fp) + "  /  " + f_num(tT2, fp), C_BULL)
         r += 1
-        f_row(r, "Open P&L", na(openR) ? "n/a" : (openR >= 0 ? "+" : "") + str.tostring(openR, "0.00") + "R", na(openR) ? P_KEY : openR >= 0 ? C_BULL : C_BEAR)
+        f_row(r, "Open P&L", na(rNow) ? "n/a" : (rNow >= 0 ? "+" : "") + str.tostring(rNow, "0.00") + "R", na(rNow) ? P_KEY : rNow >= 0 ? C_BULL : C_BEAR)
         r += 1
-    else if not na(book.last)
-        f_row(r, "Last trade", f_title(tSideStr) + " · " + (book.last >= 0 ? "+" : "") + str.tostring(book.last, "0.00") + "R", book.last > 0.05 ? C_BULL : book.last < -0.05 ? C_BEAR : P_KEY)
+    else if tSideStr != "NONE"
+        f_row(r, "Last trade", f_title(tSideStr) + " · " + f_title(tStatus), P_KEY)
         r += 1
 
     if full

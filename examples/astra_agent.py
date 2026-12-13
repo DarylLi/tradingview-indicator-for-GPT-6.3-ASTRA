@@ -57,7 +57,7 @@ def load_instructions(path: Path = PROMPT_FILE) -> str:
 
 
 def load_output_schema(path: Path = SCHEMA_FILE) -> dict:
-    """Load the astra-signal/v1 schema and drop the keywords structured outputs do not need."""
+    """Load the astra-signal schema and drop the keywords structured outputs do not need."""
     schema = json.loads(path.read_text(encoding="utf-8"))
     for key in ("$schema", "$id", "title"):
         schema.pop(key, None)

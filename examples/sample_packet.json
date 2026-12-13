@@ -1,13 +1,10 @@
 {
   "schema": "gpt-6.3-astra/v1",
-  "reply_schema": "astra-signal/v1",
   "event": "LONG_SETUP",
-  "tag": "",
   "symbol": "BINANCE:BTCUSDT.P",
   "timeframe": "60",
   "time": "2026-12-12T14:00:00Z",
-  "state_code": "ASTRA|BTCUSDT.P|60|TREND_UP|L89|S0|LONG:ACTIVE",
-  "brief": "Bullish engulfing candle, 1.38x ATR range, closed in the top quarter of its range on 0.94x average volume. Closed above the last swing high. Regime trend up, HTF up. Long 89 vs short 0.",
+  "state_code": "ASTRA|BTCUSDT.P|60|TREND_UP|L86|S0|LONG:ACTIVE",
   "candle": {
     "open": 103912.4,
     "high": 104688.0,
@@ -25,19 +22,12 @@
     "closed_below_prev_low": false,
     "pattern": "BULLISH_ENGULFING"
   },
-  "sequence": {
-    "tape": "UUUDU",
-    "bull": 4,
-    "bear": 1,
-    "higher_closes": 3,
-    "net_move_atr": 1.93
-  },
   "recent_candles": [
-    { "bars_ago": 4, "o": 103420.0, "h": 103880.6, "l": 103355.2, "c": 103802.9, "v": 1812.4, "dir": "bull", "body_pct": 72.9, "close_pos": 85, "range_atr": 0.87, "pattern": "NONE" },
-    { "bars_ago": 3, "o": 103802.9, "h": 104155.0, "l": 103690.3, "c": 104088.1, "v": 1640.2, "dir": "bull", "body_pct": 61.4, "close_pos": 86, "range_atr": 0.77, "pattern": "NONE" },
-    { "bars_ago": 2, "o": 104088.1, "h": 104310.8, "l": 103960.0, "c": 104180.2, "v": 1402.9, "dir": "bull", "body_pct": 26.3, "close_pos": 63, "range_atr": 0.58, "pattern": "NONE" },
-    { "bars_ago": 1, "o": 104180.2, "h": 104260.5, "l": 103805.7, "c": 103915.0, "v": 2105.6, "dir": "bear", "body_pct": 58.3, "close_pos": 24, "range_atr": 0.75, "pattern": "BEARISH_ENGULFING" },
-    { "bars_ago": 0, "o": 103912.4, "h": 104688.0, "l": 103840.1, "c": 104602.7, "v": 1699.5, "dir": "bull", "body_pct": 81.4, "close_pos": 90, "range_atr": 1.38, "pattern": "BULLISH_ENGULFING" }
+    { "bars_ago": 4, "o": 103420.0, "h": 103880.6, "l": 103355.2, "c": 103802.9, "v": 1812.4, "dir": "bull", "body_pct": 72.9, "range_atr": 0.87, "pattern": "NONE" },
+    { "bars_ago": 3, "o": 103802.9, "h": 104155.0, "l": 103690.3, "c": 104088.1, "v": 1640.2, "dir": "bull", "body_pct": 61.4, "range_atr": 0.77, "pattern": "NONE" },
+    { "bars_ago": 2, "o": 104088.1, "h": 104310.8, "l": 103960.0, "c": 104180.2, "v": 1402.9, "dir": "bull", "body_pct": 26.3, "range_atr": 0.58, "pattern": "NONE" },
+    { "bars_ago": 1, "o": 104180.2, "h": 104260.5, "l": 103805.7, "c": 103915.0, "v": 2105.6, "dir": "bear", "body_pct": 58.3, "range_atr": 0.75, "pattern": "BEARISH_ENGULFING" },
+    { "bars_ago": 0, "o": 103912.4, "h": 104688.0, "l": 103840.1, "c": 104602.7, "v": 1699.5, "dir": "bull", "body_pct": 81.4, "range_atr": 1.38, "pattern": "BULLISH_ENGULFING" }
   ],
   "regime": "TREND_UP",
   "trend": {
@@ -46,7 +36,6 @@
     "ema_slow": 101866.9,
     "stack": "BULLISH",
     "slow_slope": "RISING",
-    "distance_fast_atr": 1.02,
     "htf": "240",
     "htf_bias": "UP"
   },
@@ -62,7 +51,6 @@
   },
   "volatility": {
     "atr": 612.4,
-    "atr_pct_of_price": 0.585,
     "atr_percentile": 58
   },
   "volume": {
@@ -71,40 +59,20 @@
   "structure": {
     "bias": "BULLISH",
     "event": "BREAK_UP",
-    "change_of_character": false,
     "last_swing_high": 104420.0,
     "last_swing_low": 103355.2
   },
   "levels": {
     "prev_day_high": 106420.0,
     "prev_day_low": 102940.5,
-    "vwap": 104012.8,
-    "nearest_resistance": 106420.0,
-    "nearest_support": 103355.2,
-    "room_up_atr": 2.97,
-    "room_down_atr": 2.04
+    "vwap": 104012.8
   },
   "scores": {
-    "long": 89,
+    "long": 86,
     "short": 0,
     "threshold": 70,
-    "lead": "LONG",
-    "edge": 89,
-    "aligned": 5,
-    "long_factors": { "trend": 20, "momentum": 20, "strength": 15, "volume": 4, "structure": 15, "htf": 15 },
-    "short_factors": { "trend": 0, "momentum": 0, "strength": 0, "volume": 0, "structure": 0, "htf": 0 }
-  },
-  "checks": {
-    "side": "LONG",
-    "passed": 6,
-    "of": 7,
-    "trend_aligned": true,
-    "htf_aligned": true,
-    "momentum_confirms": true,
-    "volume_confirms": false,
-    "structure_confirms": true,
-    "not_overextended": true,
-    "room_to_target_1": true
+    "long_factors": { "trend": 20, "momentum": 20, "strength": 20, "volume": 6, "htf": 20 },
+    "short_factors": { "trend": 0, "momentum": 0, "strength": 0, "volume": 0, "htf": 0 }
   },
   "trade": {
     "side": "LONG",
@@ -113,21 +81,10 @@
     "stop": 103684.1,
     "target_1": 105980.6,
     "target_2": 107358.5,
-    "risk_per_unit": 918.6,
-    "open_r": 0,
-    "bars_since_entry": 0,
-    "closed_now": false,
-    "result_r": null
+    "bars_since_entry": 0
   },
   "last_setup": {
     "side": "LONG",
     "bars_ago": 0
-  },
-  "record": {
-    "trades": 14,
-    "wins": 7,
-    "losses": 5,
-    "win_rate": 50,
-    "net_r": 7.75
   }
 }

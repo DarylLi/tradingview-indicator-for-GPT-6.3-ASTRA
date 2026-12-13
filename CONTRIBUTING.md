@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping make the GPT-6.3 Astra Indicator better. Bug reports, new packet fields, sharper checks and agent workflows are all welcome. Keep the chart clean: new detail belongs in the packet, not on the candles.
+Thanks for helping make the GPT-6.3 Astra Indicator better. Bug reports, new packet fields and agent workflows are all welcome. Keep the chart clean: new detail belongs in the packet, not on the candles.
 
 ## Ground rules
 

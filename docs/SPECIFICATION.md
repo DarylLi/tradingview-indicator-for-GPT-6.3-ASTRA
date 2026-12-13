@@ -1,8 +1,8 @@
 # GPT-6.3 Astra Indicator: Specification
 
-Version 1.0 · Pine Script v6 · Packet schema `gpt-6.3-astra/v1` · Reply schema `astra-signal/v1`
+Version 1.0 · Pine Script v6 · Packet schema `gpt-6.3-astra/v1`
 
-This document describes exactly what the indicator calculates, so a person or a model can verify every number it produces.
+This document describes exactly what the indicator calculates, so a person or GPT-6.3 Astra can verify every number it produces.
 
 ---
 
@@ -10,12 +10,11 @@ This document describes exactly what the indicator calculates, so a person or a 
 
 | Principle | How it is enforced |
 |---|---|
-| No repainting | Setups, trade tracking, the record and alert packets run only when `barstate.isconfirmed` is true, i.e. on closed candles. Swing pivots are confirmed `swing strength` bars after the pivot and never move. |
-| No lookahead | Daily and higher-timeframe values are requested as `expr[1]` with `lookahead = barmerge.lookahead_on`, so only already-closed higher-timeframe candles are used. |
-| Model-first output | Every value is emitted as JSON with fixed field names and enum values. Nothing has to be read from colors or shapes. |
-| Pre-computed reasoning | The packet carries a plain-English `brief`, a direction `tape`, and seven yes/no `checks`, so the model spends its reasoning on judgment, not arithmetic. |
-| Transparent scoring | Each score is the sum of six published factors. Every factor is in every packet. |
-| Human-readable too | The same values are shown in the Astra Readout panel and in TradingView's Data Window. |
+| No repainting | Setups, trade tracking and alert packets are evaluated only when `barstate.isconfirmed` is true, i.e. on closed bars. |
+| No lookahead | Daily and higher-timeframe values are requested as `expr[1]` with `lookahead = barmerge.lookahead_on`, so only already-closed higher-timeframe bars are used. |
+| Model-first output | Every value is emitted as structured JSON with fixed field names and enum values. Nothing has to be read from colors or shapes. |
+| Transparent scoring | Each score is the sum of five published factors worth 20 points each. The factors are included in every packet. |
+| Human-readable too | The same values are shown in the Astra Readout panel and in the TradingView Data Window. |
 
 ---
 
@@ -25,159 +24,175 @@ This document describes exactly what the indicator calculates, so a person or a 
 |---|---|---|
 | Signals | Setup score threshold | 70 |
 | Signals | Block setups in HIGH_VOLATILITY | true |
-| Signals | Higher timeframe / its EMA length | 240 (4h) / 50 |
-| Signals | Overextended beyond | 2.0 × ATR from the fast EMA |
-| Trend & momentum | Fast / mid / slow EMA | 20 / 50 / 200 |
-| Trend & momentum | Slow EMA slope lookback | 5 bars |
-| Trend & momentum | RSI length, overbought, oversold | 14, 75, 25 |
-| Trend & momentum | ADX / DMI length, trend threshold | 14, 20 |
-| Volume & volatility | Volume average length | 20 |
-| Volume & volatility | ATR length, percentile lookback | 14, 100 |
-| Volume & volatility | HIGH_VOLATILITY at percentile ≥ / COMPRESSION at ≤ | 90 / 15 |
-| Structure & levels | Swing pivot strength | 5 bars each side |
-| Risk map | Stop distance | 1.5 × ATR |
+| Signals | Higher timeframe | 240 (4h) |
+| Signals | Higher timeframe EMA length | 50 |
+| Trend and momentum | Fast / mid / slow EMA | 20 / 50 / 200 |
+| Trend and momentum | Slow EMA slope lookback | 5 bars |
+| Trend and momentum | RSI length, overbought, oversold | 14, 75, 25 |
+| Trend and momentum | ADX / DMI length, trend threshold | 14, 20 |
+| Volume and volatility | Volume average length | 20 |
+| Volume and volatility | ATR length | 14 |
+| Volume and volatility | ATR percentile lookback, HIGH_VOLATILITY level | 100, 90 |
+| Structure and levels | Swing pivot strength | 5 bars each side |
+| Risk map | Stop distance | 1.5 x ATR |
 | Risk map | Target 1 / Target 2 | 1.5R / 3R |
-| Risk map | Move stop to breakeven at T1 | true |
-| Risk map | Bank % at T1 (record only) | 50 |
-| Packet | Send JSON packet | Every bar close |
-| Packet | Recent candles in packet | 5 (1 to 8) |
+| GPT-6.3 Astra packet | Send JSON packet | Every bar close |
+| GPT-6.3 Astra packet | Recent candles in packet | 5 |
 
 ---
 
-## 3. Regime
+## 3. Indicators used
+
+| Name | Calculation |
+|---|---|
+| EMA fast / mid / slow | `ta.ema(close, 20 / 50 / 200)` |
+| RSI | `ta.rsi(close, 14)` |
+| MACD histogram | `ta.macd(close, 12, 26, 9)` |
+| DI+ / DI- / ADX | `ta.dmi(14, 14)` |
+| ATR | `ta.atr(14)` |
+| ATR percentile | `ta.percentrank(ATR, 100)`, 0 to 100 |
+| Relative volume | `volume / ta.sma(volume, 20)` |
+| VWAP | `ta.vwap(hlc3)`, session anchored |
+| Previous day high / low | daily `high[1]`, `low[1]` |
+| Higher-timeframe bias | HTF `close[1]` versus HTF `EMA(50)[1]`: UP if above, DOWN if below, FLAT if equal, N/A if the chosen HTF is not higher than the chart |
+
+---
+
+## 4. Regime
 
 Evaluated in this order; the first match wins.
 
 | Regime | Condition |
 |---|---|
-| `HIGH_VOLATILITY` | ATR percentile ≥ 90 |
-| `TREND_UP` | close > slow EMA, slow EMA rising over the slope lookback, ADX ≥ 20 |
-| `TREND_DOWN` | close < slow EMA, slow EMA falling, ADX ≥ 20 |
-| `COMPRESSION` | ATR percentile ≤ 15 |
+| `HIGH_VOLATILITY` | ATR percentile >= 90 |
+| `TREND_UP` | close > EMA slow AND EMA slow rising over 5 bars AND ADX >= 20 |
+| `TREND_DOWN` | close < EMA slow AND EMA slow falling over 5 bars AND ADX >= 20 |
 | `RANGE` | anything else |
 
 ---
 
-## 4. Scores (0 to 100, six factors)
+## 5. Confluence scores
 
-| Factor | Max | Long side points |
-|---|---|---|
-| Trend | 20 | fast EMA > mid EMA: 7 · mid EMA > slow EMA: 7 · close > fast EMA: 6 |
-| Momentum | 20 | RSI > 50: 10 (only 4 if RSI ≥ overbought) · MACD histogram > 0: 5 · histogram rising: 5 |
-| Strength | 15 | DI+ > DI−: 7 · DI+ > DI− and ADX ≥ 20: 8 |
-| Volume | 15 | bull candle on relative volume ≥ 1.5: 15 · ≥ 1.0: 9 · bull candle on lower volume: 4 |
-| Structure | 15 | structure BULLISH: 8 (MIXED: 4) · close above the last swing high: 7 (else above the last swing low: 3) |
-| Higher timeframe | 15 | HTF close above its EMA: 15 · flat or not available: 7 |
+Two independent scores, `long` and `short`, each from 0 to 100. Five factors, 20 points each.
 
-The short score mirrors every rule. A factor is **aligned** at 60% of its maximum (12 of 20, 9 of 15).
+### Long score
+
+| Factor | Points |
+|---|---|
+| Trend | +7 if EMA fast > EMA mid, +7 if EMA mid > EMA slow, +6 if close > EMA fast |
+| Momentum | +10 if RSI > 50 (only +4 if RSI >= 75, overbought), +5 if MACD histogram > 0, +5 if MACD histogram rising |
+| Strength | +10 if DI+ > DI-, +10 more if also ADX >= 20 |
+| Volume | 20 if bullish candle and relative volume >= 1.5, 12 if bullish and >= 1.0, 6 if bullish below average, 0 otherwise |
+| Higher timeframe | 20 if HTF bias UP, 10 if FLAT or N/A, 0 if DOWN |
+
+### Short score
+
+Exact mirror: EMAs reversed, RSI < 50 (only +4 if <= 25), MACD histogram < 0 and falling, DI- > DI+, bearish candle volume, HTF bias DOWN.
 
 ---
 
-## 5. Candle patterns
+## 6. Setups
 
-Shape only, checked in this order on the current candle (`a` = ATR):
+A setup fires on a closed bar when:
+
+| Setup | Condition |
+|---|---|
+| `LONG_SETUP` | long score crosses up through the threshold (this bar >= 70, previous bar < 70) AND regime is not TREND_DOWN AND (regime is not HIGH_VOLATILITY, if blocking is on) |
+| `SHORT_SETUP` | short score crosses up through the threshold AND regime is not TREND_UP AND (regime is not HIGH_VOLATILITY, if blocking is on) |
+
+If both fire on the same bar, neither is taken. A setup in the same direction as a trade that is still open is ignored, so one move produces one signal. An opposite setup replaces the open trade.
+
+---
+
+## 7. Risk map and trade tracking
+
+When a setup fires, the indicator opens a tracked trade at the close of the signal bar:
+
+| Field | Long | Short |
+|---|---|---|
+| Entry | close | close |
+| Stop | entry - 1.5 x ATR | entry + 1.5 x ATR |
+| Risk (R) | entry - stop | stop - entry |
+| Target 1 | entry + 1.5R | entry - 1.5R |
+| Target 2 | entry + 3R | entry - 3R |
+
+On every following closed bar the trade status is updated with that bar's high and low. **The stop is checked first** (conservative when one bar touches both).
+
+| Status | Meaning |
+|---|---|
+| `ACTIVE` | open, no level touched |
+| `TARGET_1_HIT` | target 1 touched, trade still tracked toward target 2 |
+| `TARGET_2_HIT` | target 2 touched, trade closed |
+| `STOPPED` | stop touched before target 1, trade closed |
+| `STOPPED_AFTER_T1` | stop touched after target 1, trade closed |
+| `NONE` | no trade yet |
+
+An opposite setup replaces an open trade; a same-direction setup is ignored while a trade is open. The tracking is a reference for Astra, not a backtest: it ignores fees, slippage and partial exits.
+
+---
+
+## 8. Candle anatomy
+
+| Field | Definition |
+|---|---|
+| direction | bull if close > open, bear if close < open, flat otherwise |
+| body_pct | abs(close - open) / (high - low) x 100 |
+| upper_wick_pct | (high - max(open, close)) / range x 100 |
+| lower_wick_pct | (min(open, close) - low) / range x 100 |
+| range_atr | (high - low) / ATR |
+| close_position_pct | (close - low) / range x 100: 100 = closed at the high |
+| gap_pct | (open - previous close) / previous close x 100 |
+
+### Patterns
+
+Shape only. The first match in this order is reported:
 
 | Pattern | Rule |
 |---|---|
-| `FLAT` | high = low |
-| `BULLISH_ENGULFING` | bull candle, previous candle bear, close ≥ previous open, open ≤ previous close |
-| `BEARISH_ENGULFING` | mirror |
-| `DOJI` | body ≤ 10% of range |
-| `HAMMER` | lower wick ≥ 2 × body and upper wick ≤ 15% of range |
-| `SHOOTING_STAR` | upper wick ≥ 2 × body and lower wick ≤ 15% of range |
-| `BULLISH_MARUBOZU` / `BEARISH_MARUBOZU` | body ≥ 90% of range |
+| `FLAT` | high equals low |
+| `BULLISH_ENGULFING` | bullish candle, previous bearish, close >= previous open, open <= previous close |
+| `BEARISH_ENGULFING` | mirror of the above |
+| `DOJI` | body <= 10% of range |
+| `HAMMER` | lower wick >= 2 x body and upper wick <= 15% of range |
+| `SHOOTING_STAR` | upper wick >= 2 x body and lower wick <= 15% of range |
+| `BULLISH_MARUBOZU` / `BEARISH_MARUBOZU` | body >= 90% of range |
 | `INSIDE_BAR` | high < previous high and low > previous low |
 | `OUTSIDE_BAR` | high > previous high and low < previous low |
-| `WIDE_RANGE_BULL` / `WIDE_RANGE_BEAR` | range ≥ 1.8 × ATR |
+| `WIDE_RANGE_BULL` / `WIDE_RANGE_BEAR` | range >= 1.8 x ATR |
 | `NONE` | none of the above |
 
 ---
 
-## 6. Structure
+## 9. Market structure
 
-- Swing highs and lows are `ta.pivothigh/low(5, 5)`: confirmed 5 bars after the pivot.
-- `bias`: BULLISH when the last swing high > the one before and the last swing low > the one before; BEARISH when both are lower; MIXED otherwise.
-- `BREAK_UP`: the first closed candle that closes above the last swing high. Each swing can be broken once. `BREAK_DOWN` mirrors it.
-- `change_of_character`: a BREAK_UP while the bias was BEARISH, or a BREAK_DOWN while it was BULLISH. Drawn as `CHoCH` in cyan; normal breaks are drawn as `BOS`.
+Swing highs and lows are confirmed pivots with 5 bars on each side (`ta.pivothigh` / `ta.pivotlow`). They appear 5 bars after the pivot and never move afterwards.
 
----
-
-## 7. Levels and room
-
-- Previous day high and low come from the previous closed daily candle.
-- `nearest_resistance` is the lowest of {last swing high, swing high before it, previous day high} that sits above the close. `nearest_support` mirrors it.
-- `room_up_atr = (nearest_resistance − close) / ATR`. `null` means open space.
-- `room_to_target_1` passes when the room on the leading side is at least `T1 R × stop ATR` (1.5 × 1.5 = 2.25 ATR by default), or there is no level.
-
----
-
-## 8. Brief
-
-A sentence built from the packet's own values, for example:
-
-> Bullish engulfing candle, 1.38x ATR range, closed in the top quarter of its range on 0.94x average volume. Closed above the last swing high. Regime trend up, HTF up. Long 89 vs short 0.
-
-Close position ≥ 75% = "top quarter", ≤ 25% = "bottom quarter", otherwise "mid-range".
-
----
-
-## 9. Setups and the risk map
-
-A **LONG setup** fires on a closed candle when:
-
-1. the long score crosses the threshold (≥ 70 now, < 70 on the previous candle),
-2. the regime is not `TREND_DOWN`,
-3. the regime is not `HIGH_VOLATILITY` (when blocking is on),
-4. a short setup does not fire on the same candle,
-5. no long trade is already open.
-
-SHORT mirrors it. Then:
-
-| Item | Value |
+| Field | Rule |
 |---|---|
-| Entry | close of the setup candle |
-| Stop | entry ∓ 1.5 × ATR (1R) |
-| Target 1 / 2 | entry ± 1.5R / 3R |
-
-Trade management on every later closed candle, in this order (conservative: the stop is checked first):
-
-1. Stop touched → `STOPPED`, or `STOPPED_AT_BREAKEVEN` / `STOPPED_AFTER_T1` once T1 was hit.
-2. Target 2 touched → `TARGET_2_HIT`.
-3. Target 1 touched → `TARGET_1_HIT` (once). With breakeven on, the stop moves to entry.
-4. An opposite setup closes the trade at the close (`REVERSED`) and opens the new one.
-
-### Result in R (on-chart record)
-
-```
-part   = bank % at T1 if T1 was hit, else 0
-rest_R = (exit price − entry) × side / 1R
-result = part × T1_R + (1 − part) × rest_R
-```
-
-With the defaults: stop before T1 = −1R, breakeven after T1 = +0.75R, target 2 = +2.25R. Results within ±0.05R count as breakeven. No fees or slippage.
+| bias `BULLISH` | last swing high > previous swing high AND last swing low > previous swing low |
+| bias `BEARISH` | last swing high < previous AND last swing low < previous |
+| bias `MIXED` | anything else |
+| event `BREAK_UP` | close crosses above the last swing high |
+| event `BREAK_DOWN` | close crosses below the last swing low |
 
 ---
 
-## 10. Alerts
+## 10. Outputs
 
-| Alert | Fires |
+| Output | Where |
 |---|---|
-| `Any alert() function call` | The JSON packet, once per closed candle (or only on `LONG_SETUP`, `SHORT_SETUP`, `TRADE_UPDATE` events) |
-| `Astra: LONG setup` / `Astra: SHORT setup` | Plain-text notification on a new setup |
-| `Astra: trade closed` | Plain-text notification when the tracked trade closes |
+| JSON packet | `alert()` once per bar close. Schema in [PACKET_SCHEMA.md](PACKET_SCHEMA.md) |
+| Static alerts | "Astra: LONG setup" and "Astra: SHORT setup" alert conditions |
+| Astra Readout panel | Signal card on the chart: LONG / SHORT / WAIT, status, regime, scores, factors aligned (12+ of 20 points), open trade with live R multiple, context, candle and structure (Full or Compact mode) |
+| Data Window | Long score, short score, regime code, HTF bias, RSI, ADX, relative volume, ATR percentile, trade side |
+| Chart drawings | EMA ribbon and EMA 200, previous day high/low, VWAP, swing points, structure breaks, LONG/SHORT score labels with factor tooltips, risk and reward position boxes with price tags |
 
 ---
 
-## 11. On the chart
+## 11. Known limitations
 
-The chart stays close to a plain trading chart: the detail goes into the packet, not onto the candles.
-
-| Element | Meaning |
-|---|---|
-| EMA ribbon | EMA 20 and 50 with a green or red fill, and the EMA 200 with a soft glow |
-| Key levels | Previous day high and low (dotted, tagged PDH and PDL) and VWAP |
-| Structure | Confirmed swing highs and lows as dots; small `BOS` triangles on a break and `CHoCH` (cyan) on a change of character |
-| Setup labels | `▲ LONG 81` / `▼ SHORT 77`. Hover a label for the six factors, the checks and the regime |
-| Position boxes | Red risk box (entry to stop), green reward box (entry to T2), dashed T1 line, and ENTRY / STOP / T1 / T2 tags on the open trade |
-| Astra Readout panel | LONG, SHORT or WAIT, status, regime, scores, confluence, checks, the open trade, context, candle and structure |
-| Optional | Candles colored by score, background shaded by regime, packet preview |
+- Scores and patterns are rule-based. They describe the chart; they do not predict it.
+- The trade tracker is a reference only (no fees, no slippage, no partial fills).
+- Symbols without volume data (some indices, some forex feeds) get `null` volume fields and zero volume points.
+- VWAP and previous-day levels are most meaningful on intraday charts.
+- Webhook alerts require a paid TradingView plan with two-factor authentication enabled.
