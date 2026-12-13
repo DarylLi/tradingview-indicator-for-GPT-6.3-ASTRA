@@ -10,7 +10,7 @@ Open source · MIT license · Pine Script v6 · No repainting
 
 ---
 
-## What Astra receives on every candle
+## What Astra receives on every candlestick
 
 One JSON packet per closed candle (schema `gpt-6.3-astra/v1`) with everything a trader looks at:
 
